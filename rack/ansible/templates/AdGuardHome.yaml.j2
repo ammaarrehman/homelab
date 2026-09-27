@@ -1,0 +1,33 @@
+# Seed config for AdGuard Home. Ansible writes this only if no config exists yet,
+# so changes made later in the web UI are kept (and captured by backups).
+# AdGuard fills in every setting not listed here with its defaults.
+http:
+  address: 0.0.0.0:3000   # UFW limits this to Tailscale and the rack Docker network
+  session_ttl: 720h
+users:
+  - name: {{ adguard_user }}
+    password: {{ adguard_password_bcrypt }}
+dns:
+  bind_hosts:
+    - 0.0.0.0
+  port: 53
+  # Everything goes to our own Unbound (recursive, DNSSEC-validating)
+  upstream_dns:
+    - 127.0.0.1:5335
+  # Only used if Unbound stops answering. Not recursive, but keeps filtering on.
+  fallback_dns:
+    - https://dns.quad9.net/dns-query
+  bootstrap_dns:
+    - 9.9.9.9
+    - 149.112.112.112
+  upstream_mode: load_balance
+  # Ask the router for local device names, so the query log shows names, not just IPs
+  use_private_ptr_resolvers: true
+  local_ptr_upstreams:
+    - {{ lan_gateway }}
+filters:
+  - enabled: true
+    url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt
+    name: AdGuard DNS filter
+    id: 1
+schema_version: 34

@@ -1,0 +1,75 @@
+# Glance dashboard for the rack touchscreen (and any browser on the tailnet).
+# Checks use Docker service names (check-url). Clicks go to the Tailscale HTTPS address (url).
+
+server:
+  assets-path: /app/assets
+
+branding:
+  hide-footer: true
+  app-name: rack
+
+theme:
+  background-color: 0 0 4          # matte black
+  primary-color: 50 100 52         # #FFD60A
+  positive-color: 50 100 52
+  negative-color: 0 85 60
+  contrast-multiplier: 1.2
+  custom-css-file: /assets/theme.css
+  disable-picker: true
+
+pages:
+  - name: Rack
+    hide-desktop-navigation: true
+    columns:
+      - size: small
+        widgets:
+          - type: clock
+            hour-format: 24h
+          - type: server-stats
+            servers:
+              - type: local
+                name: rack
+                hide-mountpoints-by-default: true
+                mountpoints:
+                  "/":
+                    name: disk
+                    hide: false
+          - type: iframe
+            title: pi
+            source: /assets/ghost.html?v=2  # bump v= after editing so the kiosk reloads it
+            height: 150
+
+      - size: full
+        widgets:
+          - type: dns-stats
+            service: adguard
+            url: http://host.docker.internal:3000
+            username: ${ADGUARD_USER}
+            password: ${ADGUARD_PASSWORD}
+            hour-format: 24h
+            hide-top-domains: true
+
+          - type: monitor
+            title: services
+            style: compact
+            cache: 1m
+            sites:
+              - title: AdGuard Home
+                url: https://${TAILNET_HOST}:3443
+                check-url: http://host.docker.internal:3000
+              - title: Uptime Kuma
+                url: https://${TAILNET_HOST}:3001
+                check-url: http://uptime-kuma:3001
+              - title: Beszel
+                url: https://${TAILNET_HOST}:8090
+                check-url: http://beszel:8090
+              - title: Dozzle
+                url: https://${TAILNET_HOST}:8082
+                check-url: http://dozzle:8080
+              - title: ntfy
+                url: https://${TAILNET_HOST}:8083
+                check-url: http://ntfy/v1/health
+
+          - type: docker-containers
+            title: containers
+            hide-by-default: true  # only containers labeled glance.hide=false (the rack stack)

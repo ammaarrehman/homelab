@@ -1,0 +1,58 @@
+# Builds the rack Pi from a fresh Raspberry Pi OS Lite install.
+#
+#   ansible-galaxy collection install -r requirements.yml   # once
+#   ansible-playbook site.yml --check --diff   # dry run: show what would change
+#   ansible-playbook site.yml                  # apply
+#   ansible-playbook site.yml --tags stack     # just redeploy the containers
+#   ansible-playbook site.yml --tags network   # static IP (drops SSH, reconnects)
+#
+# Safe to re-run. A second run should report changed=0 (apart from the stack pull).
+
+- name: Rack Pi
+  hosts: homelab
+  become: true
+  vars_files:
+    - secrets.yml
+
+  handlers:
+    - name: Handlers
+      ansible.builtin.import_tasks: handlers.yml
+
+  tasks:
+    - name: Base system
+      ansible.builtin.import_tasks: tasks/base.yml
+      tags: [base]
+
+    - name: SSH hardening
+      ansible.builtin.import_tasks: tasks/ssh.yml
+      tags: [ssh]
+
+    - name: Firewall
+      ansible.builtin.import_tasks: tasks/firewall.yml
+      tags: [firewall]
+
+    - name: Docker
+      ansible.builtin.import_tasks: tasks/docker.yml
+      tags: [docker]
+
+    - name: Tailscale
+      ansible.builtin.import_tasks: tasks/tailscale.yml
+      tags: [tailscale]
+
+    - name: Service stack
+      ansible.builtin.import_tasks: tasks/stack.yml
+      tags: [stack]
+
+    - name: Backups
+      ansible.builtin.import_tasks: tasks/backup.yml
+      tags: [backup]
+
+    - name: Touchscreen kiosk
+      ansible.builtin.import_tasks: tasks/kiosk.yml
+      tags: [kiosk]
+
+    # Only runs when asked for with --tags network, because it changes the IP
+    # under the SSH session.
+    - name: Static IP
+      ansible.builtin.import_tasks: tasks/network.yml
+      tags: [network, never]

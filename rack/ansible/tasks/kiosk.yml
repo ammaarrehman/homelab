@@ -1,0 +1,111 @@
+# Touchscreen: a minimal Wayland session (labwc) running one full-screen Chromium,
+# as a separate unprivileged user. No desktop, no login manager.
+#
+#   boot -> tty1 autologin as kiosk -> labwc -> kiosk-browser (Chromium, restarted if it exits)
+
+- name: Install the kiosk packages
+  ansible.builtin.apt:
+    name:
+      - labwc
+      - chromium
+      - wlopm                  # turns the display on/off under Wayland
+      - fonts-jetbrains-mono
+    state: present
+    install_recommends: false
+
+- name: Make sure the display and input groups exist
+  ansible.builtin.group:
+    name: "{{ item }}"
+    system: true
+  loop: [video, render, input]
+
+- name: Create the kiosk user (no sudo, no docker group)
+  ansible.builtin.user:
+    name: "{{ kiosk_user }}"
+    shell: /bin/bash
+    groups: [video, render, input]
+    append: true
+    password_lock: true
+
+- name: Create the getty drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/getty@tty1.service.d
+    state: directory
+    mode: "0755"
+
+- name: Autologin the kiosk user on tty1
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/getty@tty1.service.d/autologin.conf
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin {{ kiosk_user }} --noclear %I $TERM
+  notify:
+    - Reload systemd
+    - Restart getty
+
+- name: Start labwc when the kiosk user logs in on tty1
+  ansible.builtin.copy:
+    dest: "/home/{{ kiosk_user }}/.bash_profile"
+    owner: "{{ kiosk_user }}"
+    group: "{{ kiosk_user }}"
+    mode: "0644"
+    content: |
+      if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = /dev/tty1 ]; then
+        exec labwc
+      fi
+
+- name: Create the labwc config directory
+  ansible.builtin.file:
+    path: "/home/{{ kiosk_user }}/.config/labwc"
+    state: directory
+    owner: "{{ kiosk_user }}"
+    group: "{{ kiosk_user }}"
+    mode: "0755"
+
+- name: Launch the browser when labwc starts
+  ansible.builtin.copy:
+    dest: "/home/{{ kiosk_user }}/.config/labwc/autostart"
+    owner: "{{ kiosk_user }}"
+    group: "{{ kiosk_user }}"
+    mode: "0644"
+    content: |
+      /usr/local/bin/kiosk-browser &
+
+- name: Install the kiosk browser loop
+  ansible.builtin.copy:
+    dest: /usr/local/bin/kiosk-browser
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Wait for Glance, then run Chromium full screen. If Chromium exits or
+      # crashes, start it again two seconds later.
+      until curl -fs -o /dev/null {{ kiosk_url }}; do sleep 2; done
+      while true; do
+        chromium \
+          --kiosk --incognito --noerrdialogs --disable-infobars \
+          --no-first-run --password-store=basic \
+          --disable-session-crashed-bubble --disable-features=Translate \
+          --check-for-update-interval=31536000 \
+          --ozone-platform=wayland \
+          --force-device-scale-factor={{ kiosk_scale }} \
+          {{ kiosk_url }}
+        sleep 2
+      done
+
+- name: Screen off at night
+  ansible.builtin.cron:
+    name: kiosk screen off
+    user: "{{ kiosk_user }}"
+    hour: "{{ screen_off_hour }}"
+    minute: "0"
+    job: "XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 wlopm --off '*'"
+
+- name: Screen on in the morning
+  ansible.builtin.cron:
+    name: kiosk screen on
+    user: "{{ kiosk_user }}"
+    hour: "{{ screen_on_hour }}"
+    minute: "0"
+    job: "XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 wlopm --on '*'"

@@ -1,0 +1,58 @@
+# Copies rack/compose to the Pi, writes the secrets into .env, and starts everything.
+# Service data lives in {{ homelab_dir }}/data, which is what the backups cover.
+
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ homelab_dir }}/data/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - adguardhome/conf
+    - adguardhome/work
+    - uptime-kuma
+    - beszel
+    - beszel-socket
+    - ntfy
+    - diun
+
+- name: Copy the compose project
+  ansible.builtin.copy:
+    src: ../compose/
+    dest: "{{ homelab_dir }}/compose/"
+    mode: preserve
+
+- name: Write .env (secrets stay out of Git)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ homelab_dir }}/compose/.env"
+    mode: "0600"
+
+# force: false means this only seeds a brand-new install. Later edits made in the
+# AdGuard web UI are kept, and the backups hold the live copy.
+- name: Seed AdGuard Home config on first install
+  ansible.builtin.template:
+    src: AdGuardHome.yaml.j2
+    dest: "{{ homelab_dir }}/data/adguardhome/conf/AdGuardHome.yaml"
+    mode: "0600"
+    force: false
+
+- name: Pull images
+  ansible.builtin.command:
+    cmd: docker compose pull --quiet
+    chdir: "{{ homelab_dir }}/compose"
+  changed_when: false
+
+- name: Start or update the stack
+  ansible.builtin.command:
+    cmd: docker compose up -d --remove-orphans
+    chdir: "{{ homelab_dir }}/compose"
+  register: compose_up
+  changed_when: "'Started' in compose_up.stderr or 'Recreated' in compose_up.stderr"
+
+- name: Remind about the Beszel agent key
+  ansible.builtin.debug:
+    msg: >-
+      beszel_agent_key is empty, so the Beszel agent is not started yet.
+      Open Beszel, Add System (host: /beszel_socket/beszel.sock), copy the public key
+      into secrets.yml, and re-run with --tags stack.
+  when: beszel_agent_key | length == 0

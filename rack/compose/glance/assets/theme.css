@@ -1,0 +1,67 @@
+/* Terminal look for Glance: monospace, square edges, thin rules, yellow accents. */
+
+:root {
+  --rack-mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, Menlo, monospace;
+  --rack-rule: hsl(0 0% 15%);
+  --rack-panel: hsl(0 0% 6.5%);
+}
+
+html, body, button, input {
+  font-family: var(--rack-mono) !important;
+  letter-spacing: 0;
+}
+
+/* Widget headers read like a prompt: > services */
+.widget-header,
+.widget-header h2 {
+  text-transform: lowercase;
+  font-size: 1.2rem;
+  color: var(--color-text-subdue);
+}
+.widget-header h2::before {
+  content: "> ";
+  color: var(--color-primary);
+}
+
+.widget-content,
+.widget-content-frame {
+  border-radius: 0 !important;
+  background: var(--rack-panel);
+  border: 1px solid var(--rack-rule);
+  box-shadow: none !important;
+}
+
+/* Big numbers (clock, DNS totals) in the accent color */
+.widget-type-clock .clock-time,
+.widget-type-dns-stats .color-highlight {
+  color: var(--color-primary);
+}
+
+/* Progress bars: flat, no rounding */
+.progress-bar,
+.progress-value {
+  border-radius: 0 !important;
+}
+
+/* The ghost panel: no frame, let it float on the black */
+.widget-type-iframe .widget-content {
+  padding: 0;
+  background: transparent;
+  border-style: dashed;
+}
+.widget-type-iframe iframe {
+  display: block;
+  background: transparent;
+}
+
+/* No text selection or tap highlight on the touchscreen */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Hide the scrollbar on the kiosk */
+::-webkit-scrollbar {
+  display: none;
+}

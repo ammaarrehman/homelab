@@ -1,0 +1,26 @@
+#cloud-config
+# First-boot settings for the rack Pi (Raspberry Pi OS Lite, Trixie).
+#
+# Raspberry Pi Imager 2.x writes a file like this to the boot partition when you
+# fill in its customization screen. The easiest route is to let Imager write it,
+# then compare with this file. VERIFY against what Imager generates; the
+# Raspberry Pi-specific keys can change between Imager releases.
+#
+# After this first boot, Ansible (rack/ansible) does everything else.
+
+hostname: rack
+manage_etc_hosts: true
+timezone: America/New_York
+
+users:
+  - name: ammaar
+    groups: [adm, sudo, video, plugdev, users]
+    shell: /bin/bash
+    lock_passwd: true            # no password login at all
+    sudo: ALL=(ALL) NOPASSWD:ALL # Ansible needs sudo; SSH is key-only, so this is the tradeoff
+    ssh_authorized_keys:
+      - <PASTE THE CONTENTS OF ~/.ssh/id_ed25519.pub FROM THE MAC>
+
+ssh_pwauth: false
+
+# Keep DHCP for the first boot. Ansible sets the static IP later (--tags network).

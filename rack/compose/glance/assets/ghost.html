@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Match the dashboard's dark scheme, or Chromium paints the iframe white -->
+<meta name="color-scheme" content="dark">
+<style>
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: hsl(0 0% 4%);  /* same as the Glance background-color (0 0 4) */
+  }
+  #field {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  #pi {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 40px;               /* 8 sprite pixels x 5 */
+    will-change: transform;
+    transition-property: transform;
+    transition-timing-function: steps(24, end); /* choppy on purpose: pixel-art movement */
+  }
+  #bob {
+    animation: bob 0.9s steps(2, jump-none) infinite alternate;
+  }
+  #pi svg {
+    display: block;
+    width: 40px;
+    height: auto;
+    shape-rendering: crispEdges;
+  }
+  #shadow {
+    width: 26px;
+    height: 3px;
+    margin: 3px auto 0;
+    background: hsl(0 0% 100% / 0.07);
+  }
+  .lid { opacity: 0; }
+  .blink .lid { opacity: 1; }
+  @keyframes bob {
+    from { transform: translateY(0); }
+    to   { transform: translateY(-3px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #bob { animation: none; }
+    #pi { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="field">
+  <div id="pi" aria-label="pi, the rack ghost">
+    <div id="bob">
+      <!-- Traced from pi-sprite-transparent.png: 8 x 9.57 grid, 49px per block in the original -->
+      <svg id="sprite" viewBox="0 0 8 9.57" xmlns="http://www.w3.org/2000/svg">
+        <path fill="#E5E7E4" fill-rule="evenodd" d="
+          M3 0 H4 V1 H7 V2 H8 V6 H7 V9.57 H5 V7 H3 V9.57 H1 V6 H0 V2 H1 V1 H3 Z
+          M2 3 H3 V4 H2 Z
+          M5 3 H6 V4 H5 Z"/>
+        <rect class="lid" x="2" y="3" width="1" height="1" fill="#E5E7E4"/>
+        <rect class="lid" x="5" y="3" width="1" height="1" fill="#E5E7E4"/>
+      </svg>
+    </div>
+    <div id="shadow"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const pi = document.getElementById('pi');
+  const sprite = document.getElementById('sprite');
+  const SPEED = 22; // px per second
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let x = 0, y = 0, timers = [];
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+  function bounds() {
+    return {
+      w: Math.max(0, innerWidth - pi.offsetWidth),
+      h: Math.max(0, innerHeight - pi.offsetHeight),
+    };
+  }
+
+  function place(nx, ny, seconds) {
+    pi.style.transitionDuration = seconds + 's';
+    pi.style.transform = `translate(${Math.round(nx)}px, ${Math.round(ny)}px)`;
+    x = nx; y = ny;
+  }
+
+  function wander() {
+    const b = bounds();
+    const nx = rand(0, b.w), ny = rand(0, b.h);
+    const secs = Math.max(1, Math.hypot(nx - x, ny - y) / SPEED);
+    place(nx, ny, secs);
+    // Walk, then idle for a bit before the next walk
+    later(wander, secs * 1000 + rand(800, 4000));
+  }
+
+  function blink() {
+    sprite.classList.add('blink');
+    later(() => sprite.classList.remove('blink'), 130);
+    // Sometimes a double blink
+    if (Math.random() < 0.25) {
+      later(() => sprite.classList.add('blink'), 260);
+      later(() => sprite.classList.remove('blink'), 390);
+    }
+    later(blink, rand(2500, 6000));
+  }
+
+  function start() {
+    const b = bounds();
+    place(b.w / 2, b.h / 2, 0);
+    later(blink, 1500);
+    if (!reduced) later(wander, 1200);
+  }
+
+  function stop() {
+    timers.forEach(clearTimeout);
+    timers = [];
+  }
+
+  // Don't burn CPU when the page is hidden or the screen is off
+  document.addEventListener('visibilitychange', () => {
+    stop();
+    if (!document.hidden) start();
+  });
+  addEventListener('resize', () => { stop(); start(); });
+  start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+# restic snapshots to the USB flash drive plugged into the Pi, every night.
+# Label the drive once (Mac Disk Utility or `sudo e2label`): RACKBACKUP.
+# An off-site copy (cloud) is a later step; see rack/README.md.
+
+- name: Create the mount point
+  ansible.builtin.file:
+    path: "{{ backup_mount }}"
+    state: directory
+    mode: "0755"
+
+- name: Mount the backup drive by label (nofail, so boot never hangs without it)
+  ansible.posix.mount:
+    path: "{{ backup_mount }}"
+    src: "LABEL={{ backup_label }}"
+    fstype: auto
+    opts: nofail,x-systemd.device-timeout=10s
+    state: present
+
+# The mount module's state=mounted fails hard when the drive is unplugged, so just try.
+# With nofail, mount exits 0 even when the drive is missing, so check the result with findmnt.
+- name: Try to mount it now
+  ansible.builtin.command: mount {{ backup_mount }}  # noqa: command-instead-of-module
+  changed_when: false
+  failed_when: false
+
+- name: Check whether the backup drive is mounted
+  ansible.builtin.command: findmnt --mountpoint {{ backup_mount }}
+  register: backup_mounted
+  changed_when: false
+  failed_when: false
+
+- name: Warn if the backup drive is missing
+  ansible.builtin.debug:
+    msg: >-
+      No drive labeled {{ backup_label }} is mounted at {{ backup_mount }}. Nightly backups
+      will fail (and send an ntfy alert) until it's plugged in and labeled.
+  when: backup_mounted.rc != 0
+
+- name: Create /etc/restic
+  ansible.builtin.file:
+    path: /etc/restic
+    state: directory
+    mode: "0700"
+
+- name: Write restic settings (holds the repo password, root-only)
+  ansible.builtin.copy:
+    dest: /etc/restic/env
+    mode: "0600"
+    content: |
+      RESTIC_REPOSITORY={{ backup_repo }}
+      RESTIC_PASSWORD='{{ restic_password }}'
+      BACKUP_MOUNT={{ backup_mount }}
+      COMPOSE_DIR={{ homelab_dir }}/compose
+      NTFY_URL=http://127.0.0.1:8083
+      NTFY_TOPIC={{ ntfy_topic }}
+
+- name: Install the backup script
+  ansible.builtin.copy:
+    src: ../backup/rack-backup.sh
+    dest: /usr/local/sbin/rack-backup
+    mode: "0750"
+
+- name: Install the systemd service and timer
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    mode: "0644"
+    content: "{{ item.content }}"
+  loop:
+    - name: rack-backup.service
+      content: |
+        [Unit]
+        Description=restic backup of the rack Pi
+        After=docker.service network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/rack-backup
+    - name: rack-backup.timer
+      content: |
+        [Unit]
+        Description=Nightly rack backup
+
+        [Timer]
+        OnCalendar={{ backup_time }}
+        RandomizedDelaySec=10m
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload systemd
+
+- name: Enable the nightly timer
+  ansible.builtin.systemd_service:
+    name: rack-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true

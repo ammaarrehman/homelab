@@ -1,0 +1,93 @@
+- name: Upgrade all packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: dist
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - git
+      - gnupg
+      - htop
+      - jq
+      - dnsutils
+      - ufw
+      - fail2ban
+      - python3-systemd      # lets fail2ban read the systemd journal
+      - unattended-upgrades
+      - restic
+    state: present
+
+- name: Set hostname
+  ansible.builtin.hostname:
+    name: "{{ hostname }}"
+  # A container can't rename itself; skipped only when testing the playbook in Docker
+  when: ansible_facts['virtualization_type'] not in ['docker', 'container']
+
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+# --- Automatic security updates ---------------------------------------------
+
+- name: Turn on daily unattended upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Include Raspberry Pi packages and reboot at 04:00 when a kernel update needs it
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52rack-unattended-upgrades
+    mode: "0644"
+    content: |
+      // Debian security updates are already on by default (50unattended-upgrades).
+      // Raspberry Pi OS 64-bit also pulls kernel and firmware from archive.raspberrypi.com.
+      Unattended-Upgrade::Origins-Pattern {
+        "origin=Raspberry Pi Foundation,codename=${distro_codename},label=Raspberry Pi Foundation";
+      };
+      // DNS drops for about a minute during the reboot; clients fall back to their second resolver.
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+
+# --- Self-recovery ------------------------------------------------------------
+
+- name: Create systemd drop-in directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/systemd/system.conf.d
+    - /etc/systemd/journald.conf.d
+
+- name: Enable the hardware watchdog in firmware
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/config.txt
+    line: dtparam=watchdog=on
+    state: present
+
+- name: Have systemd feed the watchdog (the Pi reboots itself if it hangs for 15s)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system.conf.d/10-watchdog.conf
+    mode: "0644"
+    content: |
+      [Manager]
+      RuntimeWatchdogSec=15
+      RebootWatchdogSec=2min
+  notify: Reexec systemd
+
+- name: Cap journal size so logs can't fill the disk
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/10-size.conf
+    mode: "0644"
+    content: |
+      [Journal]
+      SystemMaxUse=300M
+  notify: Restart journald

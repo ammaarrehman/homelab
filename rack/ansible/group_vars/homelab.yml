@@ -1,0 +1,43 @@
+# Settings for the rack Pi. Nothing secret goes here (see secrets.example.yml).
+
+timezone: America/New_York
+hostname: rack
+
+# LAN. The Google Wifi DHCP pool starts at .20 (checked 2026-09-27: no device
+# answers below .20), so .2 is outside it and won't be handed to anything else.
+lan_ip: 192.168.86.2
+lan_prefix: 24
+lan_gateway: 192.168.86.1
+lan_cidr: 192.168.86.0/24
+# The Pi's own lookups go to public resolvers, so it can still pull images and
+# updates when AdGuard is down. The house uses AdGuard; the server doesn't need to.
+host_dns: [9.9.9.9, 149.112.112.112]
+
+# Must match the network in compose.yaml
+docker_net_cidr: 172.30.0.0/24
+
+homelab_dir: /opt/homelab
+
+# Tailscale HTTPS front doors: https://<tailnet_host>:<port> -> local service
+tailscale_serve:
+  - { port: 443, target: "http://127.0.0.1:8080", name: Glance }
+  - { port: 3443, target: "http://127.0.0.1:3000", name: AdGuard Home }
+  - { port: 3001, target: "http://127.0.0.1:3001", name: Uptime Kuma }
+  - { port: 8090, target: "http://127.0.0.1:8090", name: Beszel }
+  - { port: 8082, target: "http://127.0.0.1:8082", name: Dozzle }
+  - { port: 8083, target: "http://127.0.0.1:8083", name: ntfy }
+
+# Kiosk
+kiosk_user: kiosk
+kiosk_url: http://127.0.0.1:8080
+# Glance switches to a one-column phone layout under ~1280px wide. At 0.8 a
+# 1024x600 panel renders like 1280x750, which keeps the two-column layout.
+kiosk_scale: 0.8
+screen_off_hour: 23
+screen_on_hour: 7
+
+# Backups: restic repo on the USB flash drive, labeled RACKBACKUP
+backup_label: RACKBACKUP
+backup_mount: /mnt/backup
+backup_repo: /mnt/backup/restic
+backup_time: "*-*-* 03:30:00"

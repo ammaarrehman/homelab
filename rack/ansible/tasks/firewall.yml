@@ -1,0 +1,49 @@
+# Default deny inbound. The LAN gets DNS, SSH (break-glass, key only) and mDNS.
+# The tailnet gets everything. Web UIs are also bound to 127.0.0.1 in compose.yaml,
+# so Docker's habit of skipping UFW for published ports doesn't expose them.
+#
+# Allow rules go in before UFW is enabled, so this can't cut off the SSH session.
+
+- name: Allow SSH from the LAN
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ lan_cidr }}"
+    port: "22"
+    proto: tcp
+    comment: ssh from LAN
+
+- name: Allow DNS from the LAN
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ lan_cidr }}"
+    port: "53"
+    comment: dns from LAN
+
+- name: Allow mDNS so rack.local resolves
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ lan_cidr }}"
+    port: "5353"
+    proto: udp
+    comment: mdns
+
+- name: Allow everything over Tailscale
+  community.general.ufw:
+    rule: allow
+    interface: tailscale0
+    direction: in
+    comment: tailnet
+
+- name: Let containers reach AdGuard DNS and its web UI on the host
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ docker_net_cidr }}"
+    port: "{{ item }}"
+    comment: rack containers to adguard
+  loop: ["53", "3000"]
+
+- name: Default deny inbound, allow outbound, and enable
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

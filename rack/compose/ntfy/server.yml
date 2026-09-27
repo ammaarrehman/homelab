@@ -1,0 +1,8 @@
+# ntfy server config. Only reachable over Tailscale.
+# base-url comes from NTFY_BASE_URL in .env (the Tailscale HTTPS address).
+cache-file: /var/lib/ntfy/cache.db
+cache-duration: 24h
+behind-proxy: true
+# iOS only gets instant pushes through ntfy.sh. It relays a poll request
+# carrying a hash of the topic, never the message itself.
+upstream-base-url: https://ntfy.sh

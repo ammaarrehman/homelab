@@ -1,0 +1,44 @@
+# https://tailscale.com/kb/1174/install-debian-bookworm (same pattern for trixie)
+
+- name: Add Tailscale's signing key
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: "0644"
+
+- name: Add Tailscale's apt repo
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.tailscale-keyring.list"
+    dest: /etc/apt/sources.list.d/tailscale.list
+    mode: "0644"
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    update_cache: true
+    name: tailscale
+    state: present
+
+- name: Check whether this Pi is logged in to the tailnet
+  ansible.builtin.command: tailscale status --json
+  register: ts_status
+  changed_when: false
+  failed_when: false
+
+- name: Remind to log in (one-time, needs a browser)
+  ansible.builtin.debug:
+    msg: >-
+      Tailscale is installed but not logged in. On the Pi run:
+      sudo tailscale up --ssh --hostname {{ hostname }}
+      then open the link it prints. Re-run this playbook afterwards to set up HTTPS.
+  when: ts_status.rc != 0 or (ts_status.stdout | from_json).BackendState != 'Running'
+
+# Each service gets https://<tailnet_host>:<port> with a real certificate.
+# HTTPS certificates must be enabled once in the Tailscale admin console (DNS page).
+- name: Publish web UIs to the tailnet over HTTPS
+  ansible.builtin.command: >-
+    tailscale serve --bg --https={{ item.port }} {{ item.target }}
+  loop: "{{ tailscale_serve }}"
+  loop_control:
+    label: "{{ item.name }} on :{{ item.port }}"
+  changed_when: false
+  when: ts_status.rc == 0 and (ts_status.stdout | from_json).BackendState == 'Running'

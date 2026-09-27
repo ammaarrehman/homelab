@@ -6,3 +6,7 @@
 *.tfstate.*
 *.tfvars
 .terraform.lock.hcl
+
+# Rack secrets (examples are committed, real values never)
+rack/ansible/secrets.yml
+rack/compose/.env

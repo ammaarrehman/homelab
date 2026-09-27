@@ -1,0 +1,183 @@
+# Rack Pi service stack. One Compose project, deployed by Ansible to /opt/homelab/compose.
+#
+# Exposure rules:
+#   - DNS (53) is the only thing the LAN can reach. AdGuard and Unbound use host networking.
+#   - Every web UI is published on 127.0.0.1 only and reached over Tailscale (`tailscale serve`).
+#     Loopback-only ports also sidestep the Docker-bypasses-UFW problem.
+#
+# Image tags are pinned on purpose. Diun sends an ntfy alert when a newer tag exists;
+# bump the tag here, commit, and redeploy.
+
+name: rack
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  unbound:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: Unbound
+      glance.icon: di:unbound
+      glance.description: recursive DNS
+    image: klutchell/unbound:1.26.1
+    network_mode: host
+    volumes:
+      - ./unbound/unbound.conf:/etc/unbound/unbound.conf:ro
+    healthcheck:
+      # drill-hc ships in the image; it passes when Unbound answers at all
+      test: ["CMD", "drill-hc", "-p", "5335", "nlnetlabs.nl", "@127.0.0.1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  adguardhome:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: AdGuard Home
+      glance.icon: di:adguard-home
+      glance.description: DNS filtering
+    image: adguard/adguardhome:v0.107.79
+    network_mode: host  # binds :53 on the host and sees real client IPs
+    depends_on:
+      - unbound
+    volumes:
+      - ${DATA_DIR}/adguardhome/work:/opt/adguardhome/work
+      - ${DATA_DIR}/adguardhome/conf:/opt/adguardhome/conf
+
+  glance:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: Glance
+      glance.icon: di:glance
+      glance.description: this dashboard
+    image: glanceapp/glance:v0.8.6
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:172.30.0.1"  # gateway of the rack network = the host, where AdGuard listens
+    volumes:
+      - ./glance/config:/app/config:ro
+      - ./glance/assets:/app/assets:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  uptime-kuma:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: Uptime Kuma
+      glance.icon: di:uptime-kuma
+      glance.description: uptime checks
+    image: louislam/uptime-kuma:2.5.5
+    ports:
+      - "127.0.0.1:3001:3001"
+    extra_hosts:
+      - "host.docker.internal:172.30.0.1"
+    volumes:
+      - ${DATA_DIR}/uptime-kuma:/app/data
+
+  beszel:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: Beszel
+      glance.icon: di:beszel
+      glance.description: system metrics
+    image: henrygd/beszel:0.20.0
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ${DATA_DIR}/beszel:/beszel_data
+      - ${DATA_DIR}/beszel-socket:/beszel_socket
+
+  beszel-agent:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: Beszel agent
+      glance.icon: di:beszel
+      glance.description: metrics collector
+    image: henrygd/beszel-agent:0.20.0
+    # Only starts once BESZEL_AGENT_KEY is set (Ansible sets COMPOSE_PROFILES=metrics-agent)
+    profiles: [metrics-agent]
+    network_mode: host  # needed to read host network stats
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${DATA_DIR}/beszel-socket:/beszel_socket
+    environment:
+      LISTEN: /beszel_socket/beszel.sock  # unix socket, so no open port
+      KEY: ${BESZEL_AGENT_KEY}
+
+  dozzle:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: Dozzle
+      glance.icon: di:dozzle
+      glance.description: container logs
+    image: amir20/dozzle:v11.1.2
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  ntfy:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: ntfy
+      glance.icon: di:ntfy
+      glance.description: phone alerts
+    image: binwiederhier/ntfy:v2.28.0
+    command: serve
+    ports:
+      - "127.0.0.1:8083:80"
+    volumes:
+      - ./ntfy/server.yml:/etc/ntfy/server.yml:ro
+      - ${DATA_DIR}/ntfy:/var/lib/ntfy
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL}
+
+  diun:
+    <<: *defaults
+    labels:
+      glance.hide: "false"
+      glance.name: Diun
+      glance.icon: di:diun
+      glance.description: update notices
+    image: crazymax/diun:4.33.0
+    command: serve
+    volumes:
+      - ${DATA_DIR}/diun:/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      TZ: ${TZ}
+      DIUN_WATCH_SCHEDULE: "0 9 * * *"
+      DIUN_WATCH_FIRSTCHECKNOTIF: "false"
+      DIUN_PROVIDERS_DOCKER: "true"
+      DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT: "true"
+      # Tell me about NEW version tags, not just changes to the tag I pinned
+      DIUN_DEFAULTS_WATCHREPO: "true"
+      DIUN_DEFAULTS_NOTIFYON: "new"
+      DIUN_DEFAULTS_MAXTAGS: "3"
+      DIUN_DEFAULTS_SORTTAGS: "semver"
+      DIUN_DEFAULTS_INCLUDETAGS: '^v?\d+\.\d+\.\d+$'
+      DIUN_NOTIF_NTFY_ENDPOINT: http://ntfy
+      DIUN_NOTIF_NTFY_TOPIC: ${NTFY_TOPIC}
+
+networks:
+  default:
+    name: rack
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24  # fixed so UFW can allow it to reach AdGuard
