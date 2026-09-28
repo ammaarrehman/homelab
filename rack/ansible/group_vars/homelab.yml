@@ -27,12 +27,12 @@ tailscale_serve:
   - { port: 8082, target: "http://127.0.0.1:8082", name: Dozzle }
   - { port: 8083, target: "http://127.0.0.1:8083", name: ntfy }
 
-# Kiosk
+# Kiosk. The screen is a GeeekPi/DeskPi 7.84" (DP-0059): HDMI, 1280x400 landscape,
+# USB-C for touch and power. The "panel" page in glance.yml is laid out for exactly
+# that size, so no scaling or rotation is needed.
 kiosk_user: kiosk
-kiosk_url: http://127.0.0.1:8080
-# Glance switches to a one-column phone layout under ~1280px wide. At 0.8 a
-# 1024x600 panel renders like 1280x750, which keeps the two-column layout.
-kiosk_scale: 0.8
+kiosk_url: http://127.0.0.1:8080/panel
+kiosk_scale: 1
 screen_off_hour: 23
 screen_on_hour: 7
 

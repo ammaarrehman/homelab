@@ -18,7 +18,10 @@ theme:
   disable-picker: true
 
 pages:
-  - name: Rack
+  # Page 1: the rack touchscreen, a GeeekPi 7.84" at 1280x400. Short and wide, so
+  # three columns and nothing that scrolls.
+  - name: Panel
+    slug: panel
     hide-desktop-navigation: true
     columns:
       - size: small
@@ -34,10 +37,6 @@ pages:
                   "/":
                     name: disk
                     hide: false
-          - type: iframe
-            title: pi
-            source: /assets/ghost.html?v=2  # bump v= after editing so the kiosk reloads it
-            height: 150
 
       - size: full
         widgets:
@@ -47,13 +46,13 @@ pages:
             username: ${ADGUARD_USER}
             password: ${ADGUARD_PASSWORD}
             hour-format: 24h
+            hide-graph: true
             hide-top-domains: true
-
           - type: monitor
             title: services
             style: compact
             cache: 1m
-            sites:
+            sites: &sites
               - title: AdGuard Home
                 url: https://${TAILNET_HOST}:3443
                 check-url: http://host.docker.internal:3000
@@ -70,6 +69,42 @@ pages:
                 url: https://${TAILNET_HOST}:8083
                 check-url: http://ntfy/v1/health
 
+      - size: small
+        widgets:
+          - type: iframe
+            title: pi
+            source: /assets/ghost.html?v=2  # bump v= after editing so the kiosk reloads it
+            height: 300
+
+  # Page 2: the full view for a laptop or phone over Tailscale.
+  - name: Rack
+    slug: rack
+    columns:
+      - size: small
+        widgets:
+          - type: clock
+            hour-format: 24h
+          - type: server-stats
+            servers:
+              - type: local
+                name: rack
+                hide-mountpoints-by-default: true
+                mountpoints:
+                  "/":
+                    name: disk
+                    hide: false
+      - size: full
+        widgets:
+          - type: dns-stats
+            service: adguard
+            url: http://host.docker.internal:3000
+            username: ${ADGUARD_USER}
+            password: ${ADGUARD_PASSWORD}
+            hour-format: 24h
+          - type: monitor
+            title: services
+            cache: 1m
+            sites: *sites
           - type: docker-containers
             title: containers
             hide-by-default: true  # only containers labeled glance.hide=false (the rack stack)

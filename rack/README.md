@@ -25,7 +25,7 @@ TP-Link switch
   |
 Rack Pi 5 "rack"  192.168.86.2 (below the DHCP pool)
   Host: Raspberry Pi OS Lite (Trixie), UFW, fail2ban, Tailscale, restic, watchdog
-  Touchscreen: labwc + Chromium kiosk (user "kiosk") -> Glance
+  Touchscreen: 7.84" 1280x400 HDMI, labwc + Chromium kiosk (user "kiosk") -> Glance /panel
   Docker:
     unbound       127.0.0.1:5335   recursive resolver, DNSSEC
     adguardhome   :53 LAN, :3000   filtering, upstream = Unbound
@@ -41,7 +41,7 @@ Only DNS is reachable from the LAN. The web UIs listen on 127.0.0.1 and are publ
 
 | Service | Tailnet address |
 |---|---|
-| Glance | `https://rack.<tailnet>.ts.net` |
+| Glance (full page) | `https://rack.<tailnet>.ts.net/rack` |
 | AdGuard Home | `https://rack.<tailnet>.ts.net:3443` |
 | Uptime Kuma | `https://rack.<tailnet>.ts.net:3001` |
 | Beszel | `https://rack.<tailnet>.ts.net:8090` |
@@ -92,6 +92,7 @@ Running the playbook a second time should report `changed=0`. That's the check t
 - **Tailscale serve instead of a reverse proxy.** Tailscale only issues a certificate for the machine name, not for subdomains like `grafana.rack...`. Separate HTTPS ports on one name need no extra container. A reverse proxy with my own domain is a later project.
 - **No web UI for Docker (Dockge, Portainer).** Changes made in a web UI on the Pi drift from Git. The repo is the only place the stack gets changed.
 - **Pinned image tags plus Diun, no auto-updates.** Watchtower is archived, and auto-updating can break a service overnight. Diun sends an alert when a new version exists, and I update on purpose.
+- **Two dashboard pages.** `/panel` is laid out for the 1280x400 rack screen with no scrolling. `/rack` is the full view, with the DNS graph and the container list, for a laptop or phone.
 - **Kiosk runs as its own user.** The browser user has no sudo and isn't in the docker group, which would effectively make it root.
 - **AdGuard and Unbound use host networking.** AdGuard sees real client IPs, and both talk over 127.0.0.1 exactly like the v1 bare-metal install.
 - **Backups stop the database containers for a few seconds.** A copy of a SQLite file taken mid-write can be corrupt. DNS keeps running during the backup.
