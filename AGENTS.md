@@ -9,7 +9,7 @@ Ammaar's public homelab portfolio (github.com/ammaarrehman/homelab), built proje
 A redo started on 2026-09-27: one Raspberry Pi 5 (8 GB) on the rack running 24/7, and the second Pi 5 leaving the rack to become a portable security learning kit. That ends the two-Pi keepalived HA DNS setup.
 
 - The rack Pi v2 build is in `rack/` (Ansible, Compose, cloud-init, backups) on branch `v2-rack`. It is pushed but is not merged to `main` until build day. `main` is tag `v1`.
-- Planning files: `~/projects/homelab-redo/` (`HANDOFF.md`, `HANDOFF_REVIEW.md`, `LEARNING_GUIDE.md`, `RESEARCH_PROMPT.md`). The private repo `ai-homelab-roadmap` holds device roles.
+- Planning history (research prompt, the original plan, the review) is in the private repo `ai-homelab-roadmap`, `planning/` folder. That repo also holds device roles and decisions.
 - Ammaar wants to learn, not just get a result. Explain each step.
 
 ## Rules

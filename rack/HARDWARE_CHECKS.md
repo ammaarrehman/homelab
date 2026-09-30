@@ -45,6 +45,10 @@ Everything in this folder was tested in a Debian Trixie container on the Mac. Th
 - [ ] `lsblk -f` shows ext4 labeled `RACKBACKUP`, and it's mounted after a reboot.
 - [ ] `sudo rack-backup` sends an "ok" push. With the drive unplugged, it sends a "FAILED" push.
 - [ ] `sudo rack-backup restore-test` passes. `systemctl list-timers | grep rack` shows the backup and restore-test timers.
-- [ ] Tailscale shows "Expiry disabled" for rack.
+- [ ] Tailscale key expiry is disabled for rack (admin console, Machines, the menu for rack, **Disable key expiry**), and the Machines page shows "Expiry disabled". Otherwise the Pi drops off the tailnet after 180 days.
 - [ ] The phone gets a test push: `curl -d test http://127.0.0.1:8083/<topic>` on the Pi.
 - [ ] fail2ban: from a second LAN device, fail an SSH login 6 times, then `sudo fail2ban-client status sshd` shows a ban. (It worked in the container test; a real device is the proof.) `sudo fail2ban-client unban --all` afterwards.
+
+## Optional: off-site copy
+
+- [ ] Backblaze B2 (first 10GB free): make a bucket and an application key limited to it. Then on the Pi, with `B2_ACCOUNT_ID` and `B2_ACCOUNT_KEY` set, `restic -r b2:<bucket>:rack init --from-repo /mnt/backup/restic --copy-chunker-params`, followed by `restic -r b2:<bucket>:rack copy --from-repo /mnt/backup/restic`. Check the syntax against the restic docs first. Restore one file from B2 to prove it works. Automating the weekly copy with a timer is a later step.
