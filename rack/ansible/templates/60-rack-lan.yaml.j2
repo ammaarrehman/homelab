@@ -1,0 +1,17 @@
+# Managed by Ansible (rack/ansible/templates/60-rack-lan.yaml.j2). Don't edit this on
+# the Pi, and don't change LAN settings with nmcli: it writes a 90-NM file that wins.
+network:
+  version: 2
+  renderer: NetworkManager
+  ethernets:
+    {{ lan_iface }}:
+      dhcp4: false
+      dhcp6: false
+      accept-ra: false
+      addresses:
+        - {{ lan_ip }}/{{ lan_prefix }}
+      routes:
+        - to: default
+          via: {{ lan_gateway }}
+      nameservers:
+        addresses: {{ host_dns | to_json }}

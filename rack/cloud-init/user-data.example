@@ -16,7 +16,11 @@ users:
   - name: ammaar
     groups: [adm, sudo, video, plugdev, users]
     shell: /bin/bash
-    lock_passwd: true            # no password login at all
+    # A password for the keyboard console only. SSH stays key-only (ssh_pwauth below,
+    # and Ansible's sshd settings). Without it, a bad network change means no way in.
+    # Imager fills this in from the password you type; by hand: `openssl passwd -6`
+    lock_passwd: false
+    hashed_passwd: <OUTPUT OF openssl passwd -6>
     sudo: ALL=(ALL) NOPASSWD:ALL # Ansible needs sudo; SSH is key-only, so this is the tradeoff
     ssh_authorized_keys:
       - <PASTE THE CONTENTS OF ~/.ssh/id_ed25519.pub FROM THE MAC>

@@ -1,5 +1,7 @@
 # restic snapshots to the USB flash drive plugged into the Pi, every night.
-# Label the drive once (Mac Disk Utility or `sudo e2label`): RACKBACKUP.
+# Format the drive once ON THE PI as ext4 with the label RACKBACKUP (README step 9).
+# ext4 has a journal, so a power cut mid-backup is far less likely to wreck the drive
+# than with the exFAT or FAT32 a Mac would give it.
 # An off-site copy (cloud) is a later step; see rack/README.md.
 
 - name: Create the mount point
@@ -12,7 +14,7 @@
   ansible.posix.mount:
     path: "{{ backup_mount }}"
     src: "LABEL={{ backup_label }}"
-    fstype: auto
+    fstype: ext4
     opts: nofail,x-systemd.device-timeout=10s
     state: present
 
@@ -53,6 +55,7 @@
       COMPOSE_DIR={{ homelab_dir }}/compose
       NTFY_URL=http://127.0.0.1:8083
       NTFY_TOPIC={{ ntfy_topic }}
+      HC_PING_URL={{ hc_ping_url }}
 
 - name: Install the backup script
   ansible.builtin.copy:
@@ -60,7 +63,7 @@
     dest: /usr/local/sbin/rack-backup
     mode: "0750"
 
-- name: Install the systemd service and timer
+- name: Install the systemd services and timers
   ansible.builtin.copy:
     dest: "/etc/systemd/system/{{ item.name }}"
     mode: "0644"
@@ -88,13 +91,66 @@
 
         [Install]
         WantedBy=timers.target
+    # A backup nobody restores is a guess. This proves the data comes back, weekly.
+    - name: rack-restore-test.service
+      content: |
+        [Unit]
+        Description=Weekly restore test of the rack backup
+        After=docker.service
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/rack-backup restore-test
+    - name: rack-restore-test.timer
+      content: |
+        [Unit]
+        Description=Weekly rack restore test
+
+        [Timer]
+        OnCalendar={{ restore_test_time }}
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+    # ntfy and Uptime Kuma run on this Pi, so they can't report the Pi itself being
+    # down. This pings Healthchecks.io, which emails me when the pings stop.
+    - name: rack-heartbeat.service
+      content: |
+        [Unit]
+        Description=Tell Healthchecks.io the rack is alive
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/bin/curl -fsS -m 10 --retry 3 -o /dev/null {{ hc_heartbeat_url }}
+    - name: rack-heartbeat.timer
+      content: |
+        [Unit]
+        Description=Heartbeat to Healthchecks.io every 5 minutes
+
+        [Timer]
+        OnCalendar=*:0/5
+
+        [Install]
+        WantedBy=timers.target
   loop_control:
     label: "{{ item.name }}"
   notify: Reload systemd
 
-- name: Enable the nightly timer
+- name: Enable the backup and restore-test timers
   ansible.builtin.systemd_service:
-    name: rack-backup.timer
+    name: "{{ item }}"
     enabled: true
     state: started
+    daemon_reload: true
+  loop:
+    - rack-backup.timer
+    - rack-restore-test.timer
+
+- name: Enable the heartbeat once there is a Healthchecks URL
+  ansible.builtin.systemd_service:
+    name: rack-heartbeat.timer
+    enabled: "{{ hc_heartbeat_url | length > 0 }}"
+    state: "{{ 'started' if hc_heartbeat_url | length > 0 else 'stopped' }}"
     daemon_reload: true

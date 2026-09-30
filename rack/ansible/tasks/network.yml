@@ -1,47 +1,73 @@
 # Pin the Pi to {{ lan_ip }}, below the router's DHCP pool (.20 and up), so the
 # router can never hand this address to another device. That's what broke v1.
 #
+# On Raspberry Pi OS Trixie, netplan is the source of truth for networking and
+# NetworkManager is generated from it. So the address lives in one netplan file that
+# Ansible owns, and the DHCP definition cloud-init wrote on first boot is removed.
+#
 # Run on its own:  ansible-playbook site.yml --tags network
 # The SSH session drops when the IP changes; Ansible reconnects via rack.local.
+# Have a keyboard on the Pi first (Ctrl+Alt+F2) in case it doesn't come back.
+# Undo from that console: see rack/RECOVERY.md.
 
-- name: Find the active wired connection
+- name: Stop cloud-init from rewriting the network on later boots
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+    mode: "0644"
+    content: |
+      network: {config: disabled}
+
+- name: Keep a copy of the original netplan files (for recovery from the console)
   ansible.builtin.shell:
-    cmd: >-
-      set -o pipefail &&
-      nmcli -t -f NAME,TYPE connection show --active
-      | awk -F: '$2 ~ /ethernet/ {print $1; exit}'
+    cmd: mkdir -p /root/netplan-backup && cp -n /etc/netplan/*.yaml /root/netplan-backup/ || true
     executable: /bin/bash
-  register: wired_conn
   changed_when: false
-  failed_when: wired_conn.stdout | length == 0
 
-- name: Set the static address (applies on the next connection up)
-  community.general.nmcli:
-    conn_name: "{{ wired_conn.stdout }}"
-    type: ethernet
-    method4: manual
-    ip4: "{{ lan_ip }}/{{ lan_prefix }}"
-    gw4: "{{ lan_gateway }}"
-    dns4: "{{ host_dns }}"
-    method6: disabled
-    state: present
-  register: static_ip
+- name: Find other netplan files that define the wired interface
+  ansible.builtin.shell:
+    cmd: grep -l '{{ lan_iface }}' /etc/netplan/*.yaml 2>/dev/null || true
+    executable: /bin/bash
+  register: other_wired
+  changed_when: false
+
+- name: Write the static address
+  ansible.builtin.template:
+    src: 60-rack-lan.yaml.j2
+    dest: /etc/netplan/60-rack-lan.yaml
+    mode: "0600"   # netplan warns if its files are readable by others
+  register: netplan_file
+
+- name: Remove the old DHCP definitions of the wired interface
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ other_wired.stdout_lines | reject('search', '/60-rack-lan.yaml$') | list }}"
+  register: old_removed
+
+- name: Check the netplan files are valid before applying
+  ansible.builtin.command: netplan generate
+  changed_when: false
 
 # These two must run right here, in order, not at the end as handlers.
-- name: Re-apply the connection (SSH will drop here)  # noqa: no-handler
-  ansible.builtin.command: nmcli connection up "{{ wired_conn.stdout }}"
-  async: 30
+- name: Apply (SSH will drop here)  # noqa: no-handler
+  ansible.builtin.command: netplan apply
+  async: 45
   poll: 0
   changed_when: true
-  when: static_ip is changed
+  when: netplan_file is changed or old_removed is changed
 
 - name: Reconnect on the new address  # noqa: no-handler
   ansible.builtin.wait_for_connection:
     delay: 10
     timeout: 120
-  when: static_ip is changed
+  when: netplan_file is changed or old_removed is changed
+
+# Facts were gathered before the change, so read them again before checking.
+- name: Re-read network facts
+  ansible.builtin.setup:
+    gather_subset: [network]
 
 - name: Confirm the address
   ansible.builtin.assert:
-    that: lan_ip in ansible_facts['all_ipv4_addresses'] or static_ip is changed
+    that: lan_ip in ansible_facts['all_ipv4_addresses']
     success_msg: "{{ inventory_hostname }} is on {{ lan_ip }}"

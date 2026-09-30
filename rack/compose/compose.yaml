@@ -1,7 +1,8 @@
 # Rack Pi service stack. One Compose project, deployed by Ansible to /opt/homelab/compose.
 #
 # Exposure rules:
-#   - DNS (53) is the only thing the LAN can reach. AdGuard and Unbound use host networking.
+#   - From the LAN, only DNS (53), SSH (22, key only) and mDNS (5353) are reachable.
+#     AdGuard and Unbound use host networking.
 #   - Every web UI is published on 127.0.0.1 only and reached over Tailscale (`tailscale serve`).
 #     Loopback-only ports also sidestep the Docker-bypasses-UFW problem.
 #
@@ -11,7 +12,10 @@
 name: rack
 
 x-defaults: &defaults
-  restart: unless-stopped
+  # always, not unless-stopped: the backup stops some containers for a few seconds, and
+  # with unless-stopped a reboot in that window would leave them down. Services get
+  # turned off in this file (docker compose down), never by a manual stop.
+  restart: always
   logging:
     driver: json-file
     options:
@@ -21,13 +25,9 @@ x-defaults: &defaults
 services:
   unbound:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: Unbound
-      glance.icon: di:unbound
-      glance.description: recursive DNS
     image: klutchell/unbound:1.26.1
     network_mode: host
+    oom_score_adj: -500  # if memory runs out, the kernel kills other things before DNS
     volumes:
       - ./unbound/unbound.conf:/etc/unbound/unbound.conf:ro
     healthcheck:
@@ -40,13 +40,9 @@ services:
 
   adguardhome:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: AdGuard Home
-      glance.icon: di:adguard-home
-      glance.description: DNS filtering
     image: adguard/adguardhome:v0.107.79
     network_mode: host  # binds :53 on the host and sees real client IPs
+    oom_score_adj: -500
     depends_on:
       - unbound
     volumes:
@@ -55,29 +51,24 @@ services:
 
   glance:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: Glance
-      glance.icon: di:glance
-      glance.description: this dashboard
     image: glanceapp/glance:v0.8.6
     ports:
       - "127.0.0.1:8080:8080"
-    env_file: .env
+    # Only what glance.yml uses. Compose reads .env for the ${...} values.
+    environment:
+      ADGUARD_USER: ${ADGUARD_USER}
+      ADGUARD_PASSWORD: ${ADGUARD_PASSWORD}
+      TAILNET_HOST: ${TAILNET_HOST}
     extra_hosts:
       - "host.docker.internal:172.30.0.1"  # gateway of the rack network = the host, where AdGuard listens
     volumes:
       - ./glance/config:/app/config:ro
       - ./glance/assets:/app/assets:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # No Docker socket: whatever holds it (even :ro) controls the host, and the
+      # dashboard doesn't need it. Dozzle already lists the containers.
 
   uptime-kuma:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: Uptime Kuma
-      glance.icon: di:uptime-kuma
-      glance.description: uptime checks
     image: louislam/uptime-kuma:2.5.5
     ports:
       - "127.0.0.1:3001:3001"
@@ -88,11 +79,6 @@ services:
 
   beszel:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: Beszel
-      glance.icon: di:beszel
-      glance.description: system metrics
     image: henrygd/beszel:0.20.0
     ports:
       - "127.0.0.1:8090:8090"
@@ -102,11 +88,6 @@ services:
 
   beszel-agent:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: Beszel agent
-      glance.icon: di:beszel
-      glance.description: metrics collector
     image: henrygd/beszel-agent:0.20.0
     # Only starts once BESZEL_AGENT_KEY is set (Ansible sets COMPOSE_PROFILES=metrics-agent)
     profiles: [metrics-agent]
@@ -120,11 +101,6 @@ services:
 
   dozzle:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: Dozzle
-      glance.icon: di:dozzle
-      glance.description: container logs
     image: amir20/dozzle:v11.1.2
     ports:
       - "127.0.0.1:8082:8080"
@@ -133,11 +109,6 @@ services:
 
   ntfy:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: ntfy
-      glance.icon: di:ntfy
-      glance.description: phone alerts
     image: binwiederhier/ntfy:v2.28.0
     command: serve
     ports:
@@ -150,11 +121,6 @@ services:
 
   diun:
     <<: *defaults
-    labels:
-      glance.hide: "false"
-      glance.name: Diun
-      glance.icon: di:diun
-      glance.description: update notices
     image: crazymax/diun:4.33.0
     command: serve
     volumes:

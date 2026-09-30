@@ -9,6 +9,7 @@ lan_ip: 192.168.86.2
 lan_prefix: 24
 lan_gateway: 192.168.86.1
 lan_cidr: 192.168.86.0/24
+lan_iface: eth0   # check with `ip -br link` on the Pi
 # The Pi's own lookups go to public resolvers, so it can still pull images and
 # updates when AdGuard is down. The house uses AdGuard; the server doesn't need to.
 host_dns: [9.9.9.9, 149.112.112.112]
@@ -40,4 +41,11 @@ screen_on_hour: 7
 backup_label: RACKBACKUP
 backup_mount: /mnt/backup
 backup_repo: /mnt/backup/restic
-backup_time: "*-*-* 03:30:00"
+# 02:30 keeps the backup well clear of the 04:00 unattended-upgrades reboot
+backup_time: "*-*-* 02:30:00"
+restore_test_time: "Sun *-*-* 05:00:00"
+
+# Healthchecks.io ping URLs (optional). They go in secrets.yml, since anyone with
+# the URL can ping it. Empty = off.
+hc_ping_url: ""
+hc_heartbeat_url: ""

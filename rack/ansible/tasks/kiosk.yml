@@ -80,8 +80,14 @@
     content: |
       #!/bin/sh
       # Wait for Glance, then run Chromium full screen. If Chromium exits or
-      # crashes, start it again two seconds later.
+      # crashes, start it again two seconds later. No pinch zoom and no swipe-back,
+      # since there's no way to undo either without a keyboard.
       until curl -fs -o /dev/null {{ kiosk_url }}; do sleep 2; done
+      # After a reboot at night (the 04:00 update reboot), start with the screen off
+      h=$(date +%-H)
+      if [ "$h" -ge {{ screen_off_hour }} ] || [ "$h" -lt {{ screen_on_hour }} ]; then
+        wlopm --off '*'
+      fi
       while true; do
         chromium \
           --kiosk --incognito --noerrdialogs --disable-infobars \
@@ -89,6 +95,7 @@
           --disable-session-crashed-bubble --disable-features=Translate \
           --check-for-update-interval=31536000 \
           --ozone-platform=wayland \
+          --disable-pinch --overscroll-history-navigation=0 \
           --force-device-scale-factor={{ kiosk_scale }} \
           {{ kiosk_url }}
         sleep 2
@@ -100,7 +107,9 @@
     user: "{{ kiosk_user }}"
     hour: "{{ screen_off_hour }}"
     minute: "0"
-    job: "XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 wlopm --off '*'"
+    # Also restart Chromium each night (the loop brings it back with the screen still off),
+    # so its memory use can't creep up over weeks.
+    job: "XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 wlopm --off '*'; pkill -x chromium || true"
 
 - name: Screen on in the morning
   ansible.builtin.cron:

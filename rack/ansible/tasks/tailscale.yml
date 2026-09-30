@@ -28,9 +28,17 @@
   ansible.builtin.debug:
     msg: >-
       Tailscale is installed but not logged in. On the Pi run:
-      sudo tailscale up --ssh --hostname {{ hostname }}
+      sudo tailscale up --ssh --hostname {{ hostname }} --accept-dns=false
       then open the link it prints. Re-run this playbook afterwards to set up HTTPS.
   when: ts_status.rc != 0 or (ts_status.stdout | from_json).BackendState != 'Running'
+
+# The Pi is the DNS server, so it keeps its own lookups on Quad9 instead of taking
+# the tailnet's DNS. Tailscale comes from its own repo, which unattended-upgrades
+# doesn't cover, so let the client update itself.
+- name: Server settings for Tailscale
+  ansible.builtin.command: tailscale set --accept-dns=false --auto-update
+  changed_when: false
+  when: ts_status.rc == 0 and (ts_status.stdout | from_json).BackendState == 'Running'
 
 # Each service gets https://<tailnet_host>:<port> with a real certificate.
 # HTTPS certificates must be enabled once in the Tailscale admin console (DNS page).

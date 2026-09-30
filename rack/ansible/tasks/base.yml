@@ -1,11 +1,17 @@
+# Only with --tags upgrade (build day and monthly). A full upgrade can update Docker,
+# which restarts every container, DNS included, so it shouldn't happen on every run.
+# unattended-upgrades already installs security fixes each night.
 - name: Upgrade all packages
   ansible.builtin.apt:
     update_cache: true
     cache_valid_time: 3600
     upgrade: dist
+  tags: [upgrade, never]
 
 - name: Install base packages
   ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
     name:
       - ca-certificates
       - curl
@@ -19,6 +25,8 @@
       - python3-systemd      # lets fail2ban read the systemd journal
       - unattended-upgrades
       - restic
+      - sqlite3              # the restore test checks the restored databases
+      - cron                 # kiosk screen on/off schedule
     state: present
 
 - name: Set hostname
@@ -73,13 +81,14 @@
     line: dtparam=watchdog=on
     state: present
 
-- name: Have systemd feed the watchdog (the Pi reboots itself if it hangs for 15s)
+- name: Have systemd feed the watchdog (the Pi reboots itself if it hangs for 14s)
   ansible.builtin.copy:
     dest: /etc/systemd/system.conf.d/10-watchdog.conf
     mode: "0644"
     content: |
       [Manager]
-      RuntimeWatchdogSec=15
+      # The Pi's hardware watchdog tops out at 15s; 14 leaves a margin
+      RuntimeWatchdogSec=14
       RebootWatchdogSec=2min
   notify: Reexec systemd
 

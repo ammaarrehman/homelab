@@ -65,3 +65,6 @@ body {
 ::-webkit-scrollbar {
   display: none;
 }
+
+/* Rack touchscreen: a tap must not navigate away, since the kiosk has no back button */
+.kiosk a { pointer-events: none; }
