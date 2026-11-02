@@ -1,5 +1,7 @@
 # Metrics Monitoring with Prometheus and Grafana
 
+> **Historical v1 project, retired September 2026.** Configuration examples and screenshots below record that deployment. They do not establish that the service is running today. See the [current status](../README.md#status).
+
 A metrics monitoring stack running in Docker on a Raspberry Pi 5. Prometheus collects time-series metrics from the Pi and its containers, and Grafana turns them into dashboards. Where my uptime monitoring answers "is it up," this answers "how is it performing," with CPU, memory, disk, network, and container metrics over time.
 
 ## Overview

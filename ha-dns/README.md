@@ -1,5 +1,7 @@
 # High Availability DNS
 
+> **Historical v1 project, retired September 2026.** Configuration examples and screenshots below record that deployment. They do not establish that the service is running today. See the [current status](../README.md#status). The final recorded v1 AdGuard upstream was public DoH; installed Unbound was not the active upstream.
+
 Two Raspberry Pi nodes serving DNS behind a single floating virtual IP, with automatic failover. If the primary node or its DNS service goes down, the virtual IP moves to the backup node within a couple of seconds and clients keep resolving names without noticing. Configuration is replicated from the primary to the backup so the backup is a true mirror, not just a bare resolver.
 
 This builds on the single-node [DNS filtering](../dns-filtering) project and turns it into a redundant pair.
@@ -20,7 +22,9 @@ Clients  ->  DNS VIP 192.168.86.40  (floats between nodes via keepalived)
         v                         v
   Pi #1  192.168.86.34        Pi #2  192.168.86.35
   MASTER, priority 100        BACKUP, priority 90
-  AdGuard Home + Unbound      AdGuard Home + Unbound
+  AdGuard Home -> public DoH   AdGuard Home -> public DoH
+  Unbound installed           Unbound installed
+  (not active upstream)       (not active upstream)
         ^                         ^
         +-- AdGuardHome-sync ------+
             (Pi #1 = source of truth, replicated to Pi #2)
@@ -56,7 +60,7 @@ On the nodes, the keepalived files live at `/etc/keepalived/keepalived.conf` and
 
 ## Build summary
 
-Each node already ran AdGuard Home (filtering) forwarding to a local Unbound recursive resolver on `127.0.0.1:5335`, installed bare-metal, matching the single-node DNS project. On top of that:
+Each node ran AdGuard Home installed bare-metal. Unbound was also installed, but the final documented AdGuard upstream was a public DoH resolver, not local Unbound. The HA layer added:
 
 1. Installed keepalived on both nodes.
 2. Added the health-check script and made it executable on both nodes.

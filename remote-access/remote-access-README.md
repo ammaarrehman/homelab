@@ -1,5 +1,7 @@
 # Remote Access with Tailscale
 
+> **Historical v1 project, retired September 2026.** Configuration examples and screenshots below record that deployment. They do not establish that the service is running today. See the [current status](../README.md#status).
+
 Secure remote access to my Raspberry Pi and the services on it from any network, without opening a single port on the router. Built on Tailscale, a mesh VPN that uses the WireGuard protocol underneath.
 
 ## Overview

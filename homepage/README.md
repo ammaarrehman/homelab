@@ -1,5 +1,7 @@
 # Homelab Dashboard with Homepage
 
+> **Historical v1 project, retired September 2026.** Configuration examples and screenshots below record that deployment. They do not establish that the service is running today. See the [current status](../README.md#status).
+
 A single dashboard for my homelab, built with Homepage and running in Docker on the Raspberry Pi 5. It pulls all my self-hosted services onto one page with live up/down status, quick links, and the Pi's system stats. It is the front page of the homelab, and it is what the rack's touchscreen will display in kiosk mode.
 
 ## Overview

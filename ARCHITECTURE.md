@@ -1,12 +1,16 @@
 # Homelab Architecture
 
-This document is the design of record for the homelab: what runs where, how it is addressed, the decisions behind it, and where it is going. It separates what is running today from what is designed but not yet built, so the diagram never claims more than the lab actually does.
+> **Status correction, November 2026:** the architecture below records v1, retired in September 2026. The last documented state is offline during a rebuild, not a verified current deployment. v2 targets one rack Pi managed with Ansible; the second Pi is planned as a portable security learning kit. Build files are on [`v2-rack`](https://github.com/ammaarrehman/homelab/tree/v2-rack/rack), not merged into `main`. No live hardware audit was performed for this documentation refresh.
+>
+> **DNS correction:** the final recorded v1 AdGuard upstream was public DoH. Unbound was installed and healthy but was not the active upstream. The diagram below shows that final path; the older recursive-resolution writeup records an earlier setup.
+
+This document preserves v1 hardware roles, addressing, and recovery lessons. The roadmap at the end is historical; the current rebuild direction is described above and in the root README.
 
 ## Status legend
 
-- **Live**: built, running, and documented
-- **In progress**: partially built
-- **Planned**: designed here, not yet built
+- **Historical**: built and documented in v1, now retired
+- **In progress**: partially built at the time of the v1 record
+- **Planned**: a v1 proposal, not evidence of a current deployment
 
 ## Goals and principles
 
@@ -19,25 +23,25 @@ This document is the design of record for the homelab: what runs where, how it i
 
 | Device | Role | Status |
 |---|---|---|
-| Raspberry Pi 5 (8GB) | Primary node (`raspberrypi5`, .34): full service stack, DNS MASTER | Live |
-| Raspberry Pi 5 (2GB) | Secondary node (`hl-node-02`, .35): backup DNS, DNS BACKUP | Live |
-| DeskPi RackMate T1 + 7" touchscreen | Rack and NOC display | Live (rack), In progress (kiosk) |
-| TP-Link 8-port 2.5GbE switch | Wired backbone | Live |
-| Google Wifi / Nest | Home network and gateway (not admin-controlled) | Live |
+| Raspberry Pi 5 (8GB) | Primary node (`raspberrypi5`, .34): full service stack, DNS MASTER | Historical |
+| Raspberry Pi 5 (2GB) | Secondary node (`hl-node-02`, .35): backup DNS, DNS BACKUP | Historical |
+| DeskPi RackMate T1 + 7" touchscreen | Rack and NOC display | Historical (rack), In progress (kiosk) |
+| TP-Link 8-port 2.5GbE switch | Wired backbone | Historical |
+| Google Wifi / Nest | Home network and gateway (not admin-controlled) | Historical |
 | Mini PC | On the switch, unprovisioned | Planned use |
 | Lenovo Tiny | Future Proxmox virtualization host | Planned |
-| MacBook | Administration workstation | Live |
+| MacBook | Administration workstation | Historical |
 | Ryzen 7 desktop | Windows Server / Active Directory lab host | Planned |
 
-Both Pis are now live and wired. The 8GB Pi is the primary; the stack was migrated to it from the original 2GB Pi by cloning the SD card (see Migration and recovery). The 2GB Pi was then reflashed clean and brought up as the secondary DNS node.
+Both Pis were wired and running during v1. The 8GB Pi is the primary; the stack was migrated to it from the original 2GB Pi by cloning the SD card (see Migration and recovery). The 2GB Pi was then reflashed clean and brought up as the secondary DNS node.
 
-## Node roles
+## Historical v1 node roles
 
-The 8GB Pi 5 (`raspberrypi5`, 192.168.86.34) is the primary infrastructure node, running the full service stack and acting as the DNS MASTER. The 2GB Pi 5 (`hl-node-02`, 192.168.86.35) is the secondary node, currently running a backup AdGuard + Unbound resolver as the DNS BACKUP. The `hl-node-01` / `hl-node-02` naming scheme is being adopted as the fleet grows; the 8GB Pi still reports the hostname `raspberrypi5` and will be renamed when convenient.
+The 8GB Pi 5 (`raspberrypi5`, 192.168.86.34) is the primary infrastructure node, running the full service stack and acting as the DNS MASTER. The 2GB Pi 5 (`hl-node-02`, 192.168.86.35) is the secondary node, running backup AdGuard as the DNS BACKUP in v1, with Unbound installed but not the active upstream. The `hl-node-01` / `hl-node-02` naming scheme is being adopted as the fleet grows; the 8GB Pi still reports the hostname `raspberrypi5` and will be renamed when convenient.
 
 The secondary node is also the intended home for the rack touchscreen kiosk. That move has not happened yet: the touchscreen is currently driven by the primary node, which is why the primary still runs a full desktop. Pairing backup DNS with the kiosk on one node is a deliberate compromise of a two-Pi setup; DNS ideally lives on a lean headless node, but the kiosk needs a graphical one, and there are only two Pis. AdGuard and Unbound are light enough that this is acceptable until a third node exists.
 
-## Current architecture (live today)
+## Historical v1 architecture
 
 ```
 Clients (per-device DNS, no router admin access)
@@ -49,7 +53,9 @@ DNS VIP 192.168.86.40  (keepalived, floats between nodes)
   v                           v
 Primary Pi (8GB, .34)     Secondary Pi (2GB, .35)
 MASTER, priority 100      BACKUP, priority 90
-  AdGuard -> Unbound        AdGuard -> Unbound
+  AdGuard -> public DoH    AdGuard -> public DoH
+  Unbound installed        Unbound installed
+  (not active upstream)    (not active upstream)
   Prometheus + Grafana
   node-exporter + cAdvisor
   Uptime Kuma
@@ -59,7 +65,7 @@ MASTER, priority 100      BACKUP, priority 90
       (primary replicated to secondary)
 ```
 
-The DNS layer is now a high-availability pair: two nodes behind a floating virtual IP with automatic failover, and config replicated from primary to secondary. The monitoring stack, dashboard, and remote access still run on the primary only. This is the honest current state: DNS is redundant; the rest is single-node.
+The v1 DNS layer was a high-availability pair: two nodes behind a floating virtual IP with automatic failover, and config replicated from primary to secondary. The monitoring stack, dashboard, and remote access still run on the primary only. In that deployment DNS was redundant; the rest was single-node.
 
 ## IP plan
 
@@ -79,17 +85,17 @@ Tailscale addresses (100.x) are assigned by Tailscale and are separate from this
 
 | Service | Node | Containerized | Status |
 |---|---|---|---|
-| AdGuard Home | both | bare-metal | Live |
-| Unbound | both | bare-metal | Live |
-| keepalived (DNS VIP) | both | host | Live |
-| AdGuardHome-sync | primary | yes | Live |
-| Prometheus | primary | yes | Live |
-| Grafana | primary | yes | Live |
-| node-exporter | primary (secondary planned) | yes | Live on primary |
-| cAdvisor | primary | yes | Live |
-| Uptime Kuma | primary | yes | Live |
-| Homepage | primary (served and currently displayed) | yes | Live |
-| Tailscale | both | host | Live |
+| AdGuard Home | both | bare-metal | Historical |
+| Unbound | both | bare-metal | Historical, installed but not active upstream |
+| keepalived (DNS VIP) | both | host | Historical |
+| AdGuardHome-sync | primary | yes | Historical |
+| Prometheus | primary | yes | Historical |
+| Grafana | primary | yes | Historical |
+| node-exporter | primary (secondary planned) | yes | Historical on primary |
+| cAdvisor | primary | yes | Historical |
+| Uptime Kuma | primary | yes | Historical |
+| Homepage | primary (served and currently displayed) | yes | Historical |
+| Tailscale | both | host | Historical |
 
 AdGuard and Unbound are bare-metal on both nodes (install script + apt), matching across the pair so the config sync and health checks behave identically. Docker is installed on both nodes; on the secondary it currently hosts nothing but is in place for node-exporter and future services.
 
@@ -127,7 +133,7 @@ A smaller version recurred when bringing up the secondary node: it was briefly d
 
 ## Design decisions and tradeoffs
 
-**Floating VIP for DNS instead of client-side primary/secondary.** Operating systems handle secondary DNS entries inconsistently, so two DNS entries on clients give unreliable failover. A keepalived VIP gives clients one address and fails over in about a second, which is the production pattern and is genuinely testable. Now live.
+**Floating VIP for DNS instead of client-side primary/secondary.** Operating systems handle secondary DNS entries inconsistently, so two DNS entries on clients give unreliable failover. A keepalived VIP gives clients one address and fails over in about a second, which is the production pattern and is genuinely testable. Tested during v1.
 
 **AdGuard and Unbound bare-metal, not containerized.** Kept symmetric across both nodes so the config sync and the keepalived health check behave identically. Containerizing both consistently is a possible future cleanup, not worth disrupting a working pair now.
 
@@ -141,7 +147,7 @@ A smaller version recurred when bringing up the secondary node: it was briefly d
 
 **Per-device DNS, not network-wide.** A constraint of not controlling the router, not a design choice. Documented honestly rather than described as network-wide.
 
-## Current limitations
+## Historical v1 limitations
 
 - DNS is highly available; the monitoring stack, dashboard, and remote access still run on the primary only
 - Clients must be pointed at the VIP (.40) to benefit from failover; because the router is not admin-controlled, DNS is set per device, not network-wide
@@ -151,11 +157,11 @@ A smaller version recurred when bringing up the secondary node: it was briefly d
 - The secondary node is not yet in the monitoring stack (no node-exporter on it yet)
 - Configuration is still managed by hand per node; fleet automation (Ansible) is the next project
 
-## Roadmap
+## Historical v1 roadmap
 
 | Item | Type | Status |
 |---|---|---|
-| High availability DNS (keepalived VIP + AdGuardHome-sync) | Project | Live |
+| High availability DNS (keepalived VIP + AdGuardHome-sync) | Project | Historical |
 | Fleet configuration with Ansible | Project | Next |
 | Point AdGuard back at local Unbound across the pair | Cleanup | Planned |
 | Add secondary node to the monitoring stack | Infrastructure | Planned |

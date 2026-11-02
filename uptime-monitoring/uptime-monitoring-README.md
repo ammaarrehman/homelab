@@ -1,5 +1,7 @@
 # Self-Hosted Uptime Monitoring with Uptime Kuma
 
+> **Historical v1 project, retired September 2026.** Configuration examples and screenshots below record that deployment. They do not establish that the service is running today. See the [current status](../README.md#status).
+
 A self-hosted monitoring dashboard running in Docker on a Raspberry Pi 5. It watches my self-hosted services and connectivity, records uptime, and shows status at a glance so I find out about problems before a device does.
 
 ## Overview

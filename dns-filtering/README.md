@@ -1,8 +1,10 @@
-# Home Network DNS Filtering and Recursive Resolution
+# Home Network DNS Filtering and Unbound Experiments
 
-Self-hosted DNS filtering and recursive DNS resolution on a Raspberry Pi 5. AdGuard Home filters ads and tracker domains, and Unbound resolves queries directly from the root DNS servers instead of forwarding them to a public provider.
+> **Historical v1 project, retired September 2026.** Configuration examples and screenshots below record that deployment. They do not establish that the service is running today. See the [current status](../README.md#status). The final recorded v1 AdGuard upstream was public DoH; installed Unbound was not the active upstream.
 
-## Overview
+Per-device DNS filtering with AdGuard Home on a Raspberry Pi 5. The setup notes and screenshots below document the original Unbound experiment. They do not describe the final v1 upstream or a current service.
+
+## Original setup overview
 
 This project runs two services on a Raspberry Pi 5. AdGuard Home is the DNS server my devices point at, and it drops ad, tracker, and malicious domains using blocklists. Behind it, Unbound does the actual lookups by walking the DNS tree itself, starting at the root servers, rather than handing the query to Cloudflare or Google. The result is private DNS filtering where no outside provider sees a full record of what I look up.
 
@@ -16,7 +18,7 @@ I wanted ad and tracker blocking across my own devices without installing a sepa
 - AdGuard Home (DNS filtering and blocklists)
 - Unbound (recursive resolver with local DNSSEC validation)
 
-## Architecture
+## Original recursive-resolution design
 
 ```
 Devices (MacBook, phone)
