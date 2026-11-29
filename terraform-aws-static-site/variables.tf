@@ -7,5 +7,5 @@ variable "aws_region" {
 variable "project_name" {
   description = "Name prefix used for the bucket and distribution"
   type        = string
-  default     = "ammaar-homelab-site"
+  default     = "infra-lab-site"
 }

@@ -1,8 +1,16 @@
-.DS_Store
+# Local handoff and runtime data
+/HANDOFF.md
+/.local-artifacts/
+__pycache__/
 
 # Terraform
-**/.terraform/*
+.DS_Store
+**/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
 .terraform.lock.hcl
+
+# Local secrets
+.env
+secrets.yml
