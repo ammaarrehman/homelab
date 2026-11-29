@@ -1,0 +1,5 @@
+{
+  "interface": "eth0",
+  "adguard_dir": "/opt/AdGuardHome",
+  "backup_file": null
+}

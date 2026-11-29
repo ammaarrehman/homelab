@@ -20,6 +20,6 @@ DNS is configured per device. The Pi has separate host-set Ethernet addresses fo
 
 ## Management and recovery
 
-OpenSSH and Tailscale support administration. The Pi runs the stock Wayland desktop and has Docker Engine, Compose and Buildx available. The earlier dashboard, HA services and monitoring stack are retired. The original microSD is stored offline for recovery.
+OpenSSH and Tailscale support administration. The Pi runs the stock Wayland desktop and has Docker Engine, Compose and Buildx available. [Rack Panel](dashboard/) is served on loopback. A separate local timer aggregates SMART and DNS facts without sending raw query data to the browser. The earlier Homepage, HA services and monitoring stack are retired. The original microSD is stored offline for recovery.
 
 The NVMe migration audit verified the boot and root mounts, the new kernel, persistent addresses, DNS and the touchscreen. It also restored missing manual pages from matching distribution archives. For a network problem, test the local resolver and then repeat the query from a client to distinguish service health from LAN reachability.

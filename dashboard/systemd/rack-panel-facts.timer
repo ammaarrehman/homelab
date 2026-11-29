@@ -1,0 +1,11 @@
+[Unit]
+Description=Sample rack SMART and resolver facts
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=30s
+AccuracySec=3s
+Unit=rack-panel-facts.service
+
+[Install]
+WantedBy=timers.target

@@ -6,7 +6,7 @@ A single Raspberry Pi 5 runs per-device DNS filtering and a local recursive reso
 
 - [DNS filtering and validation](dns-filtering/) uses AdGuard Home and local Unbound. I verified the resolver chain from a LAN client over UDP and TCP.
 - [Remote administration](remote-access/remote-access-README.md) uses Tailscale and OpenSSH.
-- The Pi boots from NVMe and drives a 1280×400 touchscreen. Docker tooling is installed for future work.
+- The Pi boots from NVMe and drives a 1280×400 touchscreen. [Rack Panel](dashboard/) is a loopback-only dashboard with live host and DNS telemetry. Docker tooling is installed for future work.
 
 The [architecture](ARCHITECTURE.md) explains the design and its limits.
 
