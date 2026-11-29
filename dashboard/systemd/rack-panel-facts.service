@@ -1,0 +1,26 @@
+[Unit]
+Description=Sanitize rack SMART and resolver facts
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/rack-panel/panel.py --facts
+RuntimeDirectory=rack-panel-facts
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0755
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+DevicePolicy=closed
+DeviceAllow=/dev/nvme0 r
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=110M
+CPUQuota=20%
+TimeoutStartSec=18

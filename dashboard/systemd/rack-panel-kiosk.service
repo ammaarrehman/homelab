@@ -1,0 +1,18 @@
+[Unit]
+Description=Rack Panel Chromium kiosk
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment=WAYLAND_DISPLAY=wayland-0
+# Keep this kiosk in its service cgroup instead of Chromium’s desktop portal scope.
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null
+ExecStartPre=/usr/bin/curl --retry 12 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:8743/
+ExecStart=/usr/bin/chromium --kiosk --ozone-platform=wayland --no-first-run --disable-session-crashed-bubble --user-data-dir=%h/.local/state/rack-panel/chromium http://127.0.0.1:8743/
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=24
+TimeoutStopSec=12
+MemoryAccounting=yes
+CPUAccounting=yes

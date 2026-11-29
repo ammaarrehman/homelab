@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Rack Panel Kiosk
+Exec=/usr/bin/systemctl --user start rack-panel-kiosk.service
+TryExec=/usr/bin/systemctl
+Terminal=false

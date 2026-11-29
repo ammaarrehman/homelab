@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Rack Panel</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script src="/panel.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="identity">
+      <span class="device" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h1 id="hostname">Rack Panel</h1>
+    </div>
+    <span class="overall" id="overall" data-state="unknown" role="status">Waiting for telemetry</span>
+    <div class="uptime"><span>UPTIME</span><strong id="uptime">—</strong></div>
+  </header>
+
+  <main>
+    <section class="view overview" id="overview" aria-label="Overview">
+      <div class="host-area">
+        <h2>Host resources</h2>
+        <div class="resources">
+          <section class="metric">
+            <h3>CPU</h3>
+            <div class="big" id="cpu">—</div>
+            <meter id="cpu-meter" min="0" max="100" value="0" aria-label="CPU utilization" hidden></meter>
+            <p id="cpu-temp">Temperature unknown</p>
+          </section>
+          <section class="metric">
+            <h3>Memory</h3>
+            <div class="big" id="memory">—</div>
+            <meter id="memory-meter" min="0" max="100" value="0" aria-label="Memory utilization" hidden></meter>
+            <p id="mem-sub">Capacity unknown</p>
+          </section>
+          <section class="metric">
+            <h3>NVMe</h3>
+            <div class="big" id="storage">—</div>
+            <meter id="storage-meter" min="0" max="100" value="0" aria-label="Root filesystem utilization" hidden></meter>
+            <p id="disk-sub">SMART unknown</p>
+          </section>
+        </div>
+        <section class="network" aria-label="Ethernet">
+          <div><h3>Ethernet</h3><p class="state-text" id="ethernet" data-state="unknown">Unknown</p></div>
+          <div><h3>Receive</h3><p class="rate" id="rx">—</p></div>
+          <div><h3>Transmit</h3><p class="rate" id="tx">—</p></div>
+        </section>
+      </div>
+
+      <div class="resolver-area">
+        <h2>DNS resolver</h2>
+        <div class="dns-chain">
+          <section class="resolver">
+            <div><h3>AdGuard Home</h3><p id="adguard-desc">Filtering probe pending</p></div>
+            <span class="state-text" id="adguard" data-state="unknown">Unknown</span>
+          </section>
+          <section class="resolver">
+            <div><h3>Unbound</h3><p id="unbound-desc">Recursion check pending</p></div>
+            <span class="state-text" id="unbound" data-state="unknown">Unknown</span>
+          </section>
+        </div>
+        <div class="dns-stats" aria-label="DNS statistics">
+          <div><span class="compact" id="queries">—</span><h3>Logged · 1h</h3></div>
+          <div><span class="compact" id="blocked">—</span><h3>Blocked · 1h</h3></div>
+          <div><span class="compact" id="latency">—</span><h3>Local probe</h3></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view details" id="details" aria-label="Details" hidden>
+      <div>
+        <h2>Storage and recovery</h2>
+        <dl>
+          <div><dt>Root filesystem</dt><dd id="detail-disk">Unknown</dd></div>
+          <div><dt>NVMe health</dt><dd id="detail-smart">Unknown</dd></div>
+          <div><dt>Backup</dt><dd id="detail-backup">Unconfigured</dd></div>
+        </dl>
+      </div>
+      <div>
+        <h2>Connectivity and DNS</h2>
+        <dl>
+          <div><dt>Tailscale node</dt><dd id="detail-tail">Unknown</dd></div>
+          <div><dt>DNSSEC tests</dt><dd id="detail-dnssec">Pending</dd></div>
+          <div><dt>AdGuard log</dt><dd id="detail-log">Unknown</dd></div>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <nav aria-label="Panel views">
+      <button type="button" aria-controls="overview" aria-pressed="true">Overview</button>
+      <button type="button" aria-controls="details" aria-pressed="false">Details</button>
+    </nav>
+    <div class="footer-services">
+      <span>Tailscale <strong id="tail" data-state="unknown">Unknown</strong></span>
+      <span>Backup <strong id="backup" data-state="unconfigured">Unconfigured</strong></span>
+    </div>
+    <span id="updated" class="update">No refresh yet</span>
+  </footer>
+</body>
+</html>
