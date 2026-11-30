@@ -3,13 +3,16 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import re
 import shutil
 import socket
+import stat
 import statistics
 import subprocess
 import threading
@@ -17,9 +20,23 @@ import time
 
 PORT = 8743
 DETAILS = Path('/run/rack-panel-facts/facts.json')
-STATIC = Path(__file__).resolve().parent / 'web'
+STATIC_DIR = Path(__file__).resolve().parent / 'web'
 MIB = 1024 ** 2
 GIB = 1024 ** 3
+STEP = 10
+SLOTS = 360
+ARTWORK = Path('/var/lib/rack-panel/artwork')
+ART_LIMIT = 8 * MIB
+RANK = {'ok': 0, 'unknown': 1, 'stale': 1, 'degraded': 2, 'offline': 3}
+STATIC = (
+    ('/', 'index.html', 'text/html; charset=utf-8'),
+    ('/panel.css', 'panel.css', 'text/css; charset=utf-8'),
+    ('/panel.js', 'panel.js', 'text/javascript; charset=utf-8'),
+    ('/fonts/doto.woff2', 'fonts/doto.woff2', 'font/woff2'),
+    ('/fonts/martian-mono.woff2', 'fonts/martian-mono.woff2', 'font/woff2'),
+)
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+       "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
 
 def json_file(path):
@@ -250,8 +267,110 @@ def write_facts(path, agh_dir):
     temp.replace(path)
 
 
+def worst(*states):
+    return max(states, key=lambda state: RANK.get(state, 1))
+
+
+class History:
+    """One hour of ten-second buckets, held in memory only.
+
+    A bucket that received no sample stays null. Nothing is interpolated and nothing is
+    written to disk, so a restart begins a new history.
+    """
+    AVERAGE = ('cpu', 'mem', 'rx', 'tx')
+    PEAK = ('temp', 'dns_ms')
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.buckets = {}
+
+    def add(self, at, values, dns=None):
+        key = int(at // STEP) * STEP
+        with self.lock:
+            for old in [k for k in self.buckets if not key - (SLOTS - 1) * STEP <= k <= key]:
+                del self.buckets[old]
+            bucket = self.buckets.setdefault(key, {'sum': {}, 'count': {}, 'peak': {}, 'dns': None})
+            for name, value in values.items():
+                if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+                    continue
+                if name in self.AVERAGE:
+                    bucket['sum'][name] = bucket['sum'].get(name, 0) + value
+                    bucket['count'][name] = bucket['count'].get(name, 0) + 1
+                elif name in self.PEAK:
+                    bucket['peak'][name] = max(value, bucket['peak'].get(name, value))
+            if dns:
+                bucket['dns'] = dns if bucket['dns'] is None else worst(bucket['dns'], dns)
+
+    def export(self, now):
+        """Columnar arrays, oldest first. The last slot is the bucket still in progress."""
+        end = int(now // STEP) * STEP
+        start = end - (SLOTS - 1) * STEP
+        with self.lock:
+            rows = [self.buckets.get(start + index * STEP) for index in range(SLOTS)]
+        out = {'step': STEP, 'end': end, 'since': None}
+        for name in self.AVERAGE + self.PEAK + ('dns',):
+            out[name] = []
+        for index, row in enumerate(rows):
+            if row and out['since'] is None:
+                out['since'] = start + index * STEP
+            for name in self.AVERAGE:
+                count = row['count'].get(name) if row else None
+                out[name].append(round(row['sum'][name] / count, 2) if count else None)
+            for name in self.PEAK:
+                value = row['peak'].get(name) if row else None
+                out[name].append(round(value, 2) if value is not None else None)
+            out['dns'].append(row['dns'] if row else None)
+        return out
+
+
+def sniff(head):
+    if head.startswith((b'GIF87a', b'GIF89a')):
+        return 'image/gif'
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+        return 'image/webp'
+    return None
+
+
+class Artwork:
+    """Optional local image. Replacing the file takes effect without a restart."""
+
+    def __init__(self, path):
+        self.path = Path(path) if path else None
+        self.cached = None
+        self.lock = threading.Lock()
+
+    def load(self):
+        if self.path is None:
+            return None
+        try:
+            info = self.path.stat()
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= ART_LIMIT:
+                return None
+            key = (info.st_ino, info.st_size, info.st_mtime_ns)
+            with self.lock:
+                if self.cached and self.cached[0] == key:
+                    return self.cached[1]
+            with self.path.open('rb') as source:
+                body = source.read(ART_LIMIT + 1)
+        except OSError:
+            return None
+        kind = sniff(body[:16])
+        if kind is None or len(body) > ART_LIMIT:
+            return None
+        loaded = {'body': body, 'type': kind, 'token': hashlib.sha256(body).hexdigest()[:16]}
+        with self.lock:
+            self.cached = (key, loaded)
+        return loaded
+
+    def token(self):
+        loaded = self.load()
+        return loaded['token'] if loaded else None
+
+
 class Sampler:
-    def __init__(self, interface, backup_file):
+    def __init__(self, interface, backup_file, artwork=None, settings=None):
         self.interface = interface
         self.backup_file = backup_file
         self.snapshot = None
@@ -259,6 +378,10 @@ class Sampler:
         self.net = None
         self.probes = {}
         self.probe_at = 0
+        self.history = History()
+        self.artwork = artwork or Artwork(None)
+        self.settings = settings or {}
+        self.payload = None
 
     def sample(self, pool):
         now = time.monotonic()
@@ -287,7 +410,8 @@ class Sampler:
         else:
             self.net = None
 
-        if not self.probes or now - self.probe_at >= 15:
+        probed = not self.probes or now - self.probe_at >= 15
+        if probed:
             tasks = {key: pool.submit(func, *args) for key, func, args in (
                 ('adguard', resolver, (53,)), ('unbound', resolver, (5335,)), ('tailscale', tailscale, ()))}
             self.probes = {key: task.result() for key, task in tasks.items()}
@@ -309,6 +433,26 @@ class Sampler:
             'local_upstream': fresh.get('local_upstream'), 'filtering': fresh.get('filtering'),
             'dns_log': fresh.get('dns_log'), 'backup': backup(self.backup_file),
         }
+        self.publish(probed)
+
+    def publish(self, probed, record=True):
+        """Record the sample in history and prepare the response body once per sample."""
+        snap = self.snapshot
+        if record:
+            dns = None
+            if probed:
+                dns = worst(snap['probes']['adguard']['state'], snap['probes']['unbound']['state'])
+                if False in (snap.get('recursive'), snap.get('local_upstream'), snap.get('filtering')):
+                    dns = worst(dns, 'degraded')
+            host, net = snap['host'], snap['ethernet']
+            self.history.add(snap['at'], {
+                'cpu': host.get('cpu_pct'), 'temp': host.get('temp_c'), 'mem': (host.get('memory') or {}).get('pct'),
+                'rx': net.get('rx_bps'), 'tx': net.get('tx_bps'),
+                'dns_ms': snap['probes']['adguard'].get('ms') if probed else None}, dns)
+        snap['history'] = self.history.export(snap['at'])
+        snap['artwork'] = self.artwork.token()
+        snap['settings'] = self.settings
+        self.payload = json.dumps(snap, allow_nan=False).encode()
 
     def loop(self):
         with ThreadPoolExecutor(max_workers=3) as pool:
@@ -320,15 +464,16 @@ class Sampler:
                 time.sleep(3)
 
 
-def serve(config):
-    interface = config.get('interface', 'eth0')
-    if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,15}', interface) or interface in ('.', '..'):
-        raise ValueError('Invalid interface name')
-    sampler = Sampler(interface, config.get('backup_file'))
-    routes = {url: (STATIC.joinpath(name).read_bytes(), content_type) for url, name, content_type in (
-        ('/', 'index.html', 'text/html; charset=utf-8'),
-        ('/panel.css', 'panel.css', 'text/css; charset=utf-8'),
-        ('/panel.js', 'panel.js', 'text/javascript; charset=utf-8'))}
+def settings(config):
+    minutes = config.get('ambient_minutes')
+    valid = isinstance(minutes, int) and not isinstance(minutes, bool) and 1 <= minutes <= 1440
+    return {'ambient_minutes': minutes if valid else None}
+
+
+def make_handler(sampler, artwork, port=PORT, static=STATIC_DIR):
+    """Request handler for known paths only. Every response carries the same security headers."""
+    expected_host = f'127.0.0.1:{port}'
+    routes = {url: (static.joinpath(name).read_bytes(), content_type) for url, name, content_type in STATIC}
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -336,15 +481,21 @@ def serve(config):
             self.connection.settimeout(5)
 
         def do_GET(self):
-            if self.headers.get('Host') != f'127.0.0.1:{PORT}':
+            if self.headers.get('Host') != expected_host:
                 self.respond(421, b'Local dashboard only\n', 'text/plain')
                 return
-            if self.path == '/api/metrics':
-                snapshot = sampler.snapshot
-                data = json.dumps(snapshot, allow_nan=False).encode() if snapshot else b'{}'
-                self.respond(200 if snapshot else 503, data, 'application/json')
-            elif self.path in routes:
-                body, content_type = routes[self.path]
+            path, _, query = self.path.partition('?')
+            if path == '/api/metrics' and not query:
+                payload = sampler.payload
+                self.respond(200 if payload else 503, payload or b'{}', 'application/json')
+            elif path == '/artwork' and (not query or re.fullmatch(r'v=[0-9a-f]{1,32}', query)):
+                loaded = artwork.load()
+                if loaded:
+                    self.respond(200, loaded['body'], loaded['type'])
+                else:
+                    self.respond(404, b'No artwork\n', 'text/plain')
+            elif not query and path in routes:
+                body, content_type = routes[path]
                 self.respond(200, body, content_type)
             else:
                 self.respond(404, b'Not found\n', 'text/plain')
@@ -358,9 +509,7 @@ def serve(config):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
-            self.send_header('Content-Security-Policy',
-                             "default-src 'none'; script-src 'self'; style-src 'self'; "
-                             "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header('Content-Security-Policy', CSP)
             self.end_headers()
             if self.command != 'HEAD':
                 self.wfile.write(body)
@@ -368,7 +517,19 @@ def serve(config):
         def log_message(self, *_args):
             pass
 
-    server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    return Handler
+
+
+def serve(config):
+    interface = config.get('interface', 'eth0')
+    if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,15}', interface) or interface in ('.', '..'):
+        raise ValueError('Invalid interface name')
+    art_path = config.get('artwork', str(ARTWORK))
+    if art_path is not None and not (isinstance(art_path, str) and Path(art_path).is_absolute()):
+        raise ValueError('artwork must be an absolute path or null')
+    artwork = Artwork(art_path)
+    sampler = Sampler(interface, config.get('backup_file'), artwork, settings(config))
+    server = ThreadingHTTPServer(('127.0.0.1', PORT), make_handler(sampler, artwork))
     threading.Thread(target=sampler.loop, daemon=True).start()
     server.serve_forever()
 

@@ -1,6 +1,8 @@
 # Local handoff and runtime data
 /HANDOFF.md
 /.local-artifacts/
+# Personal artwork stays on this machine and the Pi only
+/dashboard/local/
 __pycache__/
 
 # Terraform
