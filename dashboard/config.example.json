@@ -1,5 +1,7 @@
 {
   "interface": "eth0",
   "adguard_dir": "/opt/AdGuardHome",
-  "backup_file": null
+  "backup_file": null,
+  "artwork": "/var/lib/rack-panel/artwork",
+  "ambient_minutes": null
 }

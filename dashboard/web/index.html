@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mode="waiting" data-art="none">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,96 +9,106 @@
   <script src="/panel.js" defer></script>
 </head>
 <body>
-  <header class="top">
-    <div class="identity">
-      <span class="device" aria-hidden="true"><i></i><i></i><i></i></span>
-      <h1 id="hostname">Rack Panel</h1>
-    </div>
-    <span class="overall" id="overall" data-state="unknown" role="status">Waiting for telemetry</span>
-    <div class="uptime"><span>UPTIME</span><strong id="uptime">—</strong></div>
-  </header>
+  <div class="unit">
+    <aside class="face">
+      <button class="window" id="window" type="button" aria-label="Open ambient mode"><img id="art" alt=""></button>
+      <div class="ident">
+        <h1><span id="host">rack</span><small id="uptime"></small></h1>
+        <p class="status" id="status" data-state="unknown" role="status">waiting for telemetry</p>
+        <p class="tally" id="tally"></p>
+        <ul class="issues" id="issues" aria-label="Problems"></ul>
+        <button class="clock" id="clock-key" type="button" aria-label="Open ambient mode"><span id="clock">--:--:--</span><span id="fresh"></span></button>
+      </div>
+      <div class="ambient-info" aria-hidden="true">
+        <p class="big-clock" id="a-clock">--:--</p>
+        <p class="a-line"><span><b id="a-temp">--</b> °c soc</span><span><b id="a-dns">--</b> ms dns</span><span><b id="a-pass">--</b> checks</span></p>
+        <p class="a-status" id="a-status" data-state="unknown">waiting for telemetry</p>
+        <p class="a-hint">tap anywhere to return</p>
+      </div>
+    </aside>
 
-  <main>
-    <section class="view overview" id="overview" aria-label="Overview">
-      <div class="host-area">
-        <h2>Host resources</h2>
-        <div class="resources">
-          <section class="metric">
-            <h3>CPU</h3>
-            <div class="big" id="cpu">—</div>
-            <meter id="cpu-meter" min="0" max="100" value="0" aria-label="CPU utilization" hidden></meter>
-            <p id="cpu-temp">Temperature unknown</p>
-          </section>
-          <section class="metric">
-            <h3>Memory</h3>
-            <div class="big" id="memory">—</div>
-            <meter id="memory-meter" min="0" max="100" value="0" aria-label="Memory utilization" hidden></meter>
-            <p id="mem-sub">Capacity unknown</p>
-          </section>
-          <section class="metric">
-            <h3>NVMe</h3>
-            <div class="big" id="storage">—</div>
-            <meter id="storage-meter" min="0" max="100" value="0" aria-label="Root filesystem utilization" hidden></meter>
-            <p id="disk-sub">SMART unknown</p>
-          </section>
+    <main id="surface">
+      <section class="pane overview" data-view="overview" aria-label="Overview">
+        <div class="rows">
+          <div class="row" id="row-cpu"><p class="lbl">cpu<em>0–100%</em></p><p class="val"><b id="cpu">--</b><i>%</i></p><canvas class="mx" id="mx-cpu"></canvas></div>
+          <div class="row" id="row-temp"><p class="lbl">soc<em>20–90 °c</em></p><p class="val"><b id="temp">--</b><i>°c</i></p><canvas class="mx" id="mx-temp"></canvas></div>
+          <div class="row" id="row-mem"><p class="lbl">memory<em id="mem-sub">of -- gib</em></p><p class="val"><b id="mem">--</b><i>%</i></p><canvas class="mx" id="mx-mem"></canvas></div>
+          <div class="row" id="row-net"><p class="lbl">ethernet<em id="net-state">unknown</em></p><p class="val net"><b id="rx">--</b><i id="rx-u">kb/s in</i><small><span id="tx">--</span> out</small></p><canvas class="mx" id="mx-net"></canvas></div>
+          <p class="axis"><span id="axis-window">collecting history</span><span>now</span></p>
         </div>
-        <section class="network" aria-label="Ethernet">
-          <div><h3>Ethernet</h3><p class="state-text" id="ethernet" data-state="unknown">Unknown</p></div>
-          <div><h3>Receive</h3><p class="rate" id="rx">—</p></div>
-          <div><h3>Transmit</h3><p class="rate" id="tx">—</p></div>
-        </section>
-      </div>
-
-      <div class="resolver-area">
-        <h2>DNS resolver</h2>
-        <div class="dns-chain">
-          <section class="resolver">
-            <div><h3>AdGuard Home</h3><p id="adguard-desc">Filtering probe pending</p></div>
-            <span class="state-text" id="adguard" data-state="unknown">Unknown</span>
-          </section>
-          <section class="resolver">
-            <div><h3>Unbound</h3><p id="unbound-desc">Recursion check pending</p></div>
-            <span class="state-text" id="unbound" data-state="unknown">Unknown</span>
-          </section>
+        <div class="chain-mini">
+          <p class="lbl">resolver</p>
+          <ol class="chain">
+            <li id="m-cl"><span class="led"></span><span class="node">clients</span></li>
+            <li id="m-ag"><span class="led"></span><span class="node">adguard</span><span class="ms"><b id="m-ag-ms">--</b> ms</span><span class="why" id="m-ag-why">probe pending</span></li>
+            <li id="m-ub"><span class="led"></span><span class="node">unbound</span><span class="ms"><b id="m-ub-ms">--</b> ms</span><span class="why" id="m-ub-why">probe pending</span></li>
+            <li id="m-rt"><span class="led"></span><span class="node">root servers</span></li>
+          </ol>
+          <div class="dnsnums"><p><b id="q">--</b><span>queries, 1 h</span></p><p><b id="bl">--</b><span>filtered, 1 h</span></p></div>
+          <canvas class="ribbon" id="ribbon" width="1" height="9"></canvas>
+          <p class="foot" id="ribbon-label">dns health, collecting</p>
         </div>
-        <div class="dns-stats" aria-label="DNS statistics">
-          <div><span class="compact" id="queries">—</span><h3>Logged · 1h</h3></div>
-          <div><span class="compact" id="blocked">—</span><h3>Blocked · 1h</h3></div>
-          <div><span class="compact" id="latency">—</span><h3>Local probe</h3></div>
+      </section>
+
+      <section class="pane resolver" data-view="resolver" aria-label="Resolver" hidden>
+        <h2 class="sect">resolver</h2>
+        <ol class="topo">
+          <li id="t-cl"><i></i><span class="node">clients</span><span class="why">dns set per device</span></li>
+          <li id="t-ag"><i></i><span class="node">adguard home</span><span class="big"><b id="t-ag-ms">--</b> ms</span><span class="why" id="t-ag-why">probe pending</span></li>
+          <li id="t-ub"><i></i><span class="node">unbound</span><span class="big"><b id="t-ub-ms">--</b> ms</span><span class="why" id="t-ub-why">probe pending</span></li>
+          <li id="t-rt"><i></i><span class="node">root servers</span><span class="why" id="t-rt-why">unverified</span></li>
+        </ol>
+        <figure class="chart lat" id="c-lat"><figcaption><span>adguard probe time, worst per 30 s</span><b id="lat">--</b></figcaption><svg></svg><canvas class="ribbon" id="ribbon2" width="1" height="9"></canvas><small><span>collecting history</span><span>now</span></small></figure>
+        <div class="dnssec">
+          <table class="tests">
+            <thead><tr><th></th><th>adguard</th><th>unbound</th></tr></thead>
+            <tbody>
+              <tr><th>signed reply authenticated</th><td id="r-ag-s">--</td><td id="r-ub-s">--</td></tr>
+              <tr><th>invalid reply rejected</th><td id="r-ag-r">--</td><td id="r-ub-r">--</td></tr>
+            </tbody>
+          </table>
+          <div class="log">
+            <p><b id="q2">--</b><span>queries, 1 h</span></p>
+            <p><b id="bl2">--</b><span id="bl-share">filtered</span></p>
+            <p><b id="med">--</b><span>median ms</span></p>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="view details" id="details" aria-label="Details" hidden>
-      <div>
-        <h2>Storage and recovery</h2>
-        <dl>
-          <div><dt>Root filesystem</dt><dd id="detail-disk">Unknown</dd></div>
-          <div><dt>NVMe health</dt><dd id="detail-smart">Unknown</dd></div>
-          <div><dt>Backup</dt><dd id="detail-backup">Unconfigured</dd></div>
-        </dl>
-      </div>
-      <div>
-        <h2>Connectivity and DNS</h2>
-        <dl>
-          <div><dt>Tailscale node</dt><dd id="detail-tail">Unknown</dd></div>
-          <div><dt>DNSSEC tests</dt><dd id="detail-dnssec">Pending</dd></div>
-          <div><dt>AdGuard log</dt><dd id="detail-log">Unknown</dd></div>
-        </dl>
-      </div>
-    </section>
-  </main>
+      <section class="pane machine" data-view="machine" aria-label="Machine" hidden>
+        <h2 class="sect">machine</h2>
+        <div class="charts">
+          <figure class="chart" id="c-cpu"><figcaption><span>cpu</span><b id="c-cpu-v">--</b></figcaption><svg></svg><small></small></figure>
+          <figure class="chart" id="c-temp"><figcaption><span>soc temperature</span><b id="c-temp-v">--</b></figcaption><svg></svg><small></small></figure>
+          <figure class="chart" id="c-mem"><figcaption><span>memory</span><b id="c-mem-v">--</b></figcaption><svg></svg><small></small></figure>
+          <figure class="chart" id="c-net"><figcaption><span>ethernet</span><b id="c-net-v">--</b></figcaption><svg></svg><small></small></figure>
+        </div>
+        <div class="disk">
+          <p class="lbl">root filesystem</p>
+          <p class="disk-val"><b id="disk">--</b><i>% used</i></p>
+          <canvas class="bar" id="bar-disk" width="1" height="24"></canvas>
+          <p class="sub" id="disk-sub">capacity unknown</p>
+          <dl class="spec">
+            <div><dt>nvme</dt><dd id="smart" data-state="unknown">unavailable</dd></div>
+            <div><dt>nvme temp, wear</dt><dd id="smart-t">--</dd></div>
+            <div><dt>uptime</dt><dd id="uptime2">--</dd></div>
+          </dl>
+        </div>
+      </section>
 
-  <footer>
-    <nav aria-label="Panel views">
-      <button type="button" aria-controls="overview" aria-pressed="true">Overview</button>
-      <button type="button" aria-controls="details" aria-pressed="false">Details</button>
+      <section class="pane checks" data-view="checks" aria-label="Checks" hidden>
+        <h2 class="sect">checks</h2>
+        <p class="check-head"><b id="pass">--</b><span id="pass-of">checks passing</span></p>
+        <ul class="checklist" id="checklist"></ul>
+      </section>
+    </main>
+
+    <nav class="keys" aria-label="Panel views">
+      <button type="button" data-view="overview"><span class="led"></span>overview</button>
+      <button type="button" data-view="resolver"><span class="led"></span>resolver</button>
+      <button type="button" data-view="machine"><span class="led"></span>machine</button>
+      <button type="button" data-view="checks"><span class="led"></span>checks<span class="count" id="key-count"></span></button>
     </nav>
-    <div class="footer-services">
-      <span>Tailscale <strong id="tail" data-state="unknown">Unknown</strong></span>
-      <span>Backup <strong id="backup" data-state="unconfigured">Unconfigured</strong></span>
-    </div>
-    <span id="updated" class="update">No refresh yet</span>
-  </footer>
+  </div>
 </body>
 </html>
